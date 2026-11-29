@@ -973,6 +973,132 @@ const EXTENDER_INCLUDED_BARE = new RegExp(
 const CONVERTER_WORD = String.raw`(?:ממיר|סטרימר)`;
 
 /**
+ * מספר הממירים ה**כלולים** כשהרשומה מסרה אותו בפרוזה בלבד.
+ *
+ * ⚠️ זו האסימטריה שנשארה בבלוק הציוד אחרי שהתקנה נסגרה (סבב 67):
+ * כל שדה אחר בבלוק קורא פרוזה כשהדגל `null` — `routerDetail`,
+ * `extenderIncludedInProse`, `vodInProse`,
+ * `extraConverterCost ?? extraUnitCostInProse` — ומספר הממירים
+ * לבדו נשאר תלוי ב-`spec.converters`, גם באריח (`cardStats`) וגם
+ * בשורה (`detailRows`).
+ *
+ * והנוסח הוא בדיוק הדפוס שהקובץ מתעד שוב ושוב — **אותה הצהרה
+ * בסדר מילים הפוך.** המחלץ מכיר `N ממירים כלולים במחיר` (ids 102,
+ * 107, 108, 109 נושאות `converters: 2`), ומפספס את הסדר השני:
+ *
+ *   • id 157 — `ממיר 1 כלולים במחיר כל ממיר נוסף 15 שח`
+ *   • id 4   — `ממיר 1 כלול בחבילה`
+ *
+ * שתיהן עם `converters: null`. על id 157 זה נקרא בטבלת ההשוואה
+ * `ממירים: —` **מעל** שורת `ממיר נוסף: ₪15` של אותו כרטיס, כלומר
+ * ה-`—` מכחיש ממיר כלול שהרשומה מסרה, בזמן שהשורה שמתחתיו מתמחרת
+ * את ה"נוסף" לו. אותה אמת-מידה ש-`ROUTER_EXCLUDED_PRICE` מגדירה
+ * כ"השוואה מטעה" — ו-id 157 היא אחת משתי הרשומות בבריכת ההשוואה
+ * של מסלול הבית.
+ *
+ * ⚠️ העוגן הוא `כלול`, ולא המספר ליד שם הציוד — וזו כל ההבחנה.
+ * מספר שהרשומה מצהירה עליו כ**מקסימום** אינו מספר הכלולים, בדיוק
+ * כמו שההערה על `upTo` ב-`cardStats` מתארת: id 89 כותבת `מקסימום
+ * עד 7 ממירים` ו-ids 104/158 כותבות `מקסימום עד 7 סטרימרים`.
+ * דרישת `כלול` צמוד למספר מוציאה את שלושתן, וגם את id 3 —
+ * `טלויזיה עם ממיר 1` — שאומרת את המספר בלי להצהיר שהוא כלול.
+ * שלוש הרשומות עם `converters: null` ו-`ממיר` בפרוזה הן 157, 4
+ * ו-3; השתיים הראשונות נתפסות, והשלישית נשארת `—`. שער על טקסט
+ * חופשי אינו מנחש.
+ *
+ * נמדד על כל 33 חבילות הבית: שני אריחים חדשים (157, 4) ואף ערך
+ * קיים אינו זז, מפני שהקורא נקרא רק כש-`spec.converters` הוא `null`.
+ */
+const CONVERTERS_INCLUDED_IN_PROSE = new RegExp(
+  String.raw`${CONVERTER_WORD}\s*(\d{1,2})\s*כלול(?:ים|ות)?`,
+);
+
+export function convertersInProse(pkg: Package): number | null {
+  const m = CONVERTERS_INCLUDED_IN_PROSE.exec(installationProse(pkg));
+  if (!m) return null;
+  const count = Number(m[1]);
+  return Number.isInteger(count) && count > 0 ? count : null;
+}
+
+/**
+ * האם המסלול דורש מונה חכם, כשהרשומה מסרה זאת בפרוזה בלבד.
+ *
+ * ⚠️ אותו דפוס של סדר/ניסוח שכן, בשדה בוליאני. שלוש הרשומות
+ * שנושאות `smartMeterRequired: true` כותבות `מונה חכם בלבד`
+ * (ids 140, 141, 143), וארבע שנושאות `false` כותבות `מתאים לכל
+ * סוגי המונים` (ids 138, 148, 151, 152). id 139 כותבת את אותה
+ * הצהרה בניסוח השלישי — `מתאים **רק למונה חכם**` — ולכן
+ * `smartMeterRequired` שלה הוא `null`, ולא נכתבו עליה לא אריח
+ * ולא שורה.
+ *
+ * בטבלת ההשוואה זה נקרא `סוג מונה: —` ליד `כל המונים` של id 151,
+ * והזוג הזה הוא בדיוק הזוג שגולש משווה: 139 נותנת 7% ו-151 נותנת
+ * 6%, כלומר ההנחה הגדולה היא זו שה-`—` יושב עליה. תנאי זכאות
+ * שהרשומה מצהירה עליו במפורש, והטבלה אומרת "לא ידוע".
+ *
+ * ⚠️ והשלילה נבדקת **לפני** החיוב, כמו ב-`vodInProse` ומאותו
+ * נימוק: `מתאים לכל סוגי המונים` מכיל את המילה `מונה`, ושער חיובי
+ * רופף היה קורא אותו כדרישה — ההיפוך המדויק של מה שהרשומה אמרה.
+ *
+ * ⚠️ ונקרא רק כש-`smartMeterRequired` הוא `null`, ולא `!== true`:
+ * הפרוזה כאן מוסרת הכללה, והכללה שגוברת על `false` מוצהר הופכת
+ * שלילה מפורשת של הרשומה לחיוב — הכיוון היחיד שאסור.
+ *
+ * נמדד על כל 19 מסלולי החשמל: id 139 היא ההתאמה היחידה שזזה
+ * (`null` → `true`), ואף ערך קיים אינו נוגע.
+ */
+const ALL_METERS_IN_PROSE = /מתאים\s*לכל\s*(?:סוגי\s*)?ה?מונים/;
+const SMART_METER_IN_PROSE = /רק\s*ל?מונה\s*חכם|מונה\s*חכם\s*בלבד/;
+
+export function smartMeterInProse(pkg: Package): boolean | null {
+  const prose = installationProse(pkg);
+  if (ALL_METERS_IN_PROSE.test(prose)) return false;
+  if (SMART_METER_IN_PROSE.test(prose)) return true;
+  return null;
+}
+
+/**
+ * ימי השבוע שההנחה חלה בהם, כשהם נאמרים בפרוזה ואינם ב-`hoursText`.
+ *
+ * ⚠️ כאן הפרוזה אינה ממלאת שדה `null` אלא **משלימה ערך חסר**,
+ * וזה הפגם: `hoursText` נושא את החלון ומשמיט את הימים, ולכן
+ * `שעות ההנחה: 7:00 עד 17:00` נקרא כהנחה שחלה בכל יום. הרשומה
+ * אומרת אחרת במילים שלה — id 134 (`עובדים מהבית`, 15%):
+ * `הנחה של 15% **בימי א'-ה'** בין השעות 7:00 עד 17:00`. שישי
+ * ושבת אינם בהנחה, ואין על המסך דבר שאומר זאת.
+ *
+ * שזו השמטה ולא הכרעת נוסח מוכיחה id 143, שבה המחלץ **כן** שמר
+ * את הימים בתוך השדה (`א" - ה" 07:00-19:00`): אותה שורה, אותו
+ * כיתוב, ושתי תשובות שונות לשאלה "באילו ימים". חמש רשומות
+ * (134, 136, 145, 146, 149) נושאות את הימים בפרוזה בלבד.
+ *
+ * ⚠️ `ימות השבוע` חוסם את הקורא, ומכוון. ids 137, 147 ו-150
+ * כותבות `בכל ימות השבוע (א'-ה')` — שתי אמירות שסותרות זו את זו
+ * באותו משפט, ואין לקוד דרך להכריע ביניהן. זה פגם **נתונים**
+ * (ראה [[lp-catalog-data-defects]]), והבחירה כאן היא לא להדפיס
+ * הסתייגות שהרשומה עצמה מכחישה בחצי משפט. הן נשארות כמות שהן.
+ *
+ * נמדד על כל 19 מסלולי החשמל: חמישה ערכים מקבלים סיפא, id 143
+ * אינה נוגעת (הימים כבר בשדה), ו-14 הנותרות אינן נוגעות.
+ */
+const WHOLE_WEEK_IN_PROSE = /ימות\s*השבוע/;
+const WEEKDAYS_IN_PROSE = /א['׳"]?\s*[-–]\s*ה['׳"]?/;
+const WEEKDAYS_IN_VALUE = /א['׳"]?\s*[-–]\s*ה['׳"]?|ימות\s*השבוע|ימים/;
+
+export function discountWeekdaysInProse(pkg: Package, hoursText: string): string | null {
+  if (WEEKDAYS_IN_VALUE.test(hoursText)) return null;
+  const prose = installationProse(pkg);
+  if (WHOLE_WEEK_IN_PROSE.test(prose)) return null;
+  return WEEKDAYS_IN_PROSE.test(prose) ? "א׳–ה׳" : null;
+}
+
+/** `hoursText` עם סיפא הימים, כשהרשומה מסרה אותם בפרוזה בלבד. */
+function hoursValue(pkg: Package, hoursText: string): string {
+  const days = discountWeekdaysInProse(pkg, hoursText);
+  return days ? `${hoursText}, ${days}` : hoursText;
+}
+
+/**
  * עלות **יחידה נוספת** של ציוד, מהפרוזה — לשתי שורות ה-`fee` בטבלה.
  *
  * ⚠️ `extraConverterCost` ו-`extraExtenderCost` היו שתי השורות
@@ -1841,14 +1967,23 @@ export function cardStats(pkg: Package): Stat[] {
      * אותו שער `upTo` שחל כבר על הנפח, הדקות וה-SMS, ועוד תווית שאינה
      * אומרת "כלולים" על מה שאינו כלול.
      */
-    if (isCount(spec.converters)) {
-      const cap = upTo(pkg, "converters", spec.converters);
+    /*
+     * ⚠️ `?? convertersInProse` — `null` אינו "אין מה לקרוא", כמו בכל
+     * שאר בלוק הציוד. ראה את ההערה על `convertersInProse`.
+     *
+     * ⚠️ ו-`upTo` נשאל על הרשומה ולא על המספר שמגיע מהפרוזה: קורא
+     * הפרוזה דורש `כלול` צמוד למספר ולכן אינו יכול להחזיר מקסימום,
+     * אבל הסדר הזה משאיר את שער ה-`upTo` במקום אחד לשני המקורות.
+     */
+    const converters = spec.converters ?? convertersInProse(pkg);
+    if (isCount(converters)) {
+      const cap = upTo(pkg, "converters", converters);
       out.push({
-        value: `${cap}${nf.format(spec.converters)}`,
+        value: `${cap}${nf.format(converters)}`,
         // ⚠️ רק הכיתוב משתנה, לא הערך: טבלת ההשוואה מיישרת לפי ה-`caption`,
         // ושני ניסוחים לאותה עובדה היו נפרשים לשתי שורות עם "—" הדדי.
         // שלוש הצורות ממופות לעובדה אחת ב-`SAME_FACT`.
-        caption: cap ? "ממירים (מקסימום)" : spec.converters === 1 ? "ממיר כלול" : "ממירים כלולים",
+        caption: cap ? "ממירים (מקסימום)" : converters === 1 ? "ממיר כלול" : "ממירים כלולים",
       });
     }
     /*
@@ -1900,8 +2035,9 @@ export function cardStats(pkg: Package): Stat[] {
    * שרת**: כל דף `/lp` מחזיר 500 במקום שכרטיס אחד יציג פחות. אותו
    * תרחיש בדיוק שההערה על `shekels` מתארת, רק שכאן הנפילה מוחלטת.
    */
+  // ⚠️ `hoursValue` ולא השדה הגולמי — ראה `discountWeekdaysInProse`.
   else if (typeof spec.hoursText === "string" && spec.hoursText)
-    out.push({ value: spec.hoursText, caption: "שעות ההנחה" });
+    out.push({ value: hoursValue(pkg, spec.hoursText), caption: "שעות ההנחה" });
   /*
    * ⚠️ עם שער, מאותה סיבה ש-`shekels` מדרדר ל-"—": הקטלוג נכנס דרך
    * `as unknown as Catalog` ואין ולידציה בזמן ריצה. ערך רביעי ברענון
@@ -1921,8 +2057,10 @@ export function cardStats(pkg: Package): Stat[] {
     ? CUSTOMER_TYPE_HE[spec.customerType]
     : undefined;
   if (customerType) out.push({ value: customerType, caption: "מיועד ל" });
-  if (spec.smartMeterRequired === true) out.push({ value: "מונה חכם", caption: "נדרש" });
-  else if (spec.smartMeterRequired === false) out.push({ value: "כל המונים", caption: "מתאים ל" });
+  // ⚠️ `?? smartMeterInProse` — ראה את ההערה על הקורא.
+  const smartMeter = spec.smartMeterRequired ?? smartMeterInProse(pkg);
+  if (smartMeter === true) out.push({ value: "מונה חכם", caption: "נדרש" });
+  else if (smartMeter === false) out.push({ value: "כל המונים", caption: "מתאים ל" });
   return out.slice(0, 3);
 }
 
@@ -2158,7 +2296,8 @@ export function detailRows(pkg: Package): { label: string; value: string }[] {
     // ⚠️ `typeof === "string"` כמו באריח שמעל — זה אותו שדה, ואותה
     // נפילה: ערך שאינו מחרוזת מגיע ל-React כאובייקט ומפיל את הרינדור.
     if (typeof s.hoursText === "string" && s.hoursText && !hoursTiled) {
-      rows.push({ label: "שעות ההנחה", value: s.hoursText });
+      // ⚠️ אותו `hoursValue` כמו באריח — אותו שדה, ואותה השמטה.
+      rows.push({ label: "שעות ההנחה", value: hoursValue(pkg, s.hoursText) });
     }
     /*
      * ⚠️ תנאי **זכאות**, לא הטבה — והמילה "עד" של הרשומה חזרה לערך.
@@ -2188,10 +2327,12 @@ export function detailRows(pkg: Package): { label: string; value: string }[] {
      * באמת שונות; מה שזהה הוא העובדה.
      */
     const meterTiled = tiled.has("נדרש") || tiled.has("מתאים ל");
-    if (s.smartMeterRequired === true && !meterTiled) {
+    // ⚠️ אותו `smartMeterInProse` כמו באריח — אותו שדה, ואותו `null` ששותק.
+    const meter = s.smartMeterRequired ?? smartMeterInProse(pkg);
+    if (meter === true && !meterTiled) {
       rows.push({ label: "סוג מונה", value: "מונה חכם בלבד" });
     }
-    if (s.smartMeterRequired === false && !meterTiled) {
+    if (meter === false && !meterTiled) {
       rows.push({ label: "סוג מונה", value: "מתאים לכל סוגי המונים" });
     }
   }

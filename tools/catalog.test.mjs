@@ -209,11 +209,24 @@ test("תצוגה: יחיד ורבים — אין אריח שאומר \"1 ממי�
    * ₪15" יושבת על אותו כרטיס. התווית אינה אומרת "כלולים" על מה שאינו
    * כלול, והערך נושא את ה-"עד" כמו כל שדה אחר שהפרוזה מתנה.
    */
+  /*
+   * ⚠️ היחיד/רבים נגזר מה**ערך המודפס**, לא מ-`p.spec.converters`.
+   * סבב 68 הוסיף קורא פרוזה (`convertersInProse`), ומאז השדה אינו
+   * המקור היחיד לאריח: id 157 ("ממיר 1 כלולים במחיר") נושאת
+   * `converters: null` ובכל זאת מדפיסה "1". הגזירה מהשדה הכריזה
+   * עליה "ממירים כלולים" מול ערך "1" — כלומר הבדיקה עצמה הייתה
+   * הופכת למקור ה"1 ממירים" שהיא נכתבה לאסור.
+   *
+   * והאינווריאנט שנגזר מהערך הוא גם החזק מהשניים: הכיתוב חייב
+   * להסכים עם מה שהגולש קורא לידו, ולא עם השדה שמאחוריו. ראה
+   * [[lp-round64-fixed-and-rejected]] — מודל שהבדיקה מחזיקה הוא
+   * עצמו קוד שמתיישן.
+   */
   for (const p of PACKAGES.filter((x) => x.category === "home" && isListable(x))) {
     const tile = cardStats(p).find((s) => s.caption.startsWith("ממיר"));
     if (!tile) continue;
     const capped = tile.value.startsWith("עד ");
-    const singular = p.spec.converters === 1;
+    const singular = tile.value === "1";
     assert.equal(
       tile.caption,
       capped ? "ממירים (מקסימום)" : singular ? "ממיר כלול" : "ממירים כלולים",
