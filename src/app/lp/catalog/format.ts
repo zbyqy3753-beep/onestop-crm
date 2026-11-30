@@ -218,6 +218,46 @@ function proseCapsAt(pkg: Package, value: number, kind: CapKind): boolean {
  * הדקות, ולכן גם נדרש שהחלון נוקב בחו״ל — אותו מבנה חלון בדיוק
  * ש-`proseCapsAt` קורא בו את מגדיר היחידה.
  */
+/**
+ * דקות חו״ל מהפרוזה, כש-`intlMinutes` הוא `null`.
+ *
+ * ⚠️ `null` אינו "אין מה לקרוא" — אותו נימוק מילה במילה שמחזיק את
+ * `convertersInProse`, `smartMeterInProse`, `extenderIncludedInProse`
+ * ו-`extraUnitCostInProse`. השדה הזה היה האחרון בבלוק הסלולר שנשאר
+ * בלי קורא פרוזה, והזוג שמוכיח זאת הוא ids 30 ו-35 — אותו ספק
+ * (גולן), אותו בלוק טקסט מהמחלץ, ושתיהן בבריכת ההשוואה של המחשבון.
+ * ל-35 יש `intlMinutes: 240` **וגם** שתי הצהרות בפרוזה
+ * (`240 דק' לחו"ל` ו-`240דקות שיחה לחו"ל`); ל-30 יש הצהרה אחת בלבד
+ * (`500 דק' לחו"ל`, הנוסח השכן) ולכן `null`.
+ * `compareRows(["30","35"])` הדפיס `דקות לחו״ל | — ‖ 240`, כלומר
+ * הטבלה הכחישה על id 30 מספר ש**שמה של החבילה** נוקב בו
+ * (`500ד חול ו 550גב`).
+ *
+ * ⚠️ והצהרה שפותחת ב-`ניתן להוסיף` אינה נקראת. id 53 אומרת
+ * `ניתן להוסיף 500 דק לחול בחינם יש לציין את זה במלל` — זה תוסף
+ * שצריך לבקש, לא תכולה, ושורת פירוט שטוחה הייתה הופכת אותו לעובדה.
+ * זו אותה הבחנה ש-`intlMinutesAreOptional` עושה על
+ * `אופציונלי|מותנה בשימוש`, רק בנוסח השכן שלה — ושם היא מסייגת
+ * מספר מוצהר, כאן היא מונעת מספר לא-מוצהר מלהיכנס.
+ *
+ * נמדד על הקטלוג החי: 12 רשומות מקבלות את העובדה (1, 2, 7, 10, 11,
+ * 30, 37, 38, 39, 48, ו-24/36 שאינן נוגעות בה), אף מספר קיים אינו
+ * מוחלף — id 24 נושאת `intlMinutes: 7000` שסותר את הפרוזה שלה
+ * (`500 דק לחו"ל`), וה-`??` משאיר את ה-`spec` שולט, כך שפגם הנתון
+ * הזה נשאר כפי שהוא ואינו נעשה גרוע יותר. בריכת ההשוואה ובחירת
+ * המחשבון אינן נגזרות מהשדה הזה כלל.
+ */
+function intlMinutesInProse(pkg: Package): number | null {
+  const prose = [logicName(pkg), pkg.description, pkg.benefits].filter(Boolean).join(" ");
+  const re = /(?:(ניתן|אפשרות)\s*להוסיף\s*)?(\d[\d,]*)\s*(?:דק['׳"״]?|דקות)(?:\s*שיחה)?\s*(?:מישראל\s*)?לחו/g;
+  for (const m of prose.matchAll(re)) {
+    if (m[1]) continue;
+    const value = Number(String(m[2]).replace(/,/g, ""));
+    if (Number.isFinite(value) && value > 0) return value;
+  }
+  return null;
+}
+
 function intlMinutesAreOptional(pkg: Package, value: number): boolean {
   const prose = [logicName(pkg), pkg.description, pkg.benefits].filter(Boolean).join(" ");
   for (const m of prose.matchAll(/(\d[\d,]*)\s*(?=([\s\S]{0,140}))/g)) {
@@ -1153,6 +1193,76 @@ function extraUnitCostInProse(pkg: Package, word: string): number | null {
   return Number.isFinite(value) && value >= 0 ? value : null;
 }
 
+/** התוויות שהמחלץ כותב לשתי העלויות החד-פעמיות של קו סלולר. */
+const SIM_FEE_LABEL = String.raw`עלות\s*(?:SIM|סים)|דמי\s*(?:SIM|סים)`;
+const CONNECTION_FEE_LABEL = String.raw`(?:דמי|עלות)\s*חיבור`;
+
+/**
+ * עלות חד-פעמית של קו סלולר מהפרוזה, כשהשדה ב-`spec` הוא `null`.
+ *
+ * ⚠️ `עלות SIM` ו-`דמי חיבור` היו שתי השורות האחרונות בקובץ שקראו
+ * את ה-`spec` לבדו — כל בלוק הציוד של הבית כבר קורא פרוזה כשהדגל
+ * `null` (`routerDetail`, `extenderIncludedInProse`, `vodInProse`,
+ * `convertersInProse`, `extraUnitCostInProse`), מאותו נימוק: `null`
+ * אינו "אין מה לקרוא", ו-`—` בטבלת השוואה מכחיש עובדה שהרשומה כן
+ * מסרה.
+ *
+ * ⚠️ וההבדל בין הנוסחים הוא **סדר היחידה והמספר**, לא שם השדה.
+ * ארבע רשומות גולן (ids 24, 25, 30, 35) כותבות
+ * `עלות SIM: ₪0 … דמי חיבור: ₪0` — יחידה לפני מספר, כפי שהמחלץ
+ * מייצר מהבלוק `סך עלויות חד פעמיות` — ונושאות `null` בשני השדות.
+ * ארבע אחיותיהן (ids 15, 23, 27, 28) כותבות את אותה עובדה בסדר
+ * ההפוך (`דמי סים: 0 ₪ / דמי חיבור: 0 ₪`) ונושאות `0`/`0`, ולכן
+ * מדפיסות `ללא עלות`. `compareRows(["25","23"])` הדפיס
+ * `עלות SIM | — ‖ ללא עלות` ו-`דמי חיבור | — ‖ ללא עלות` על שתי
+ * רשומות של **אותו ספק** שמצהירות מילה במילה את אותו דבר, כלומר
+ * מי שהשווה ביניהן קרא שהראשונה גובה על ה-SIM.
+ * ids 25, 30 ו-35 הן שלוש מ-11 הרשומות בבריכת ההשוואה של המחשבון.
+ *
+ * ⚠️ ושני סדרי היחידה נקראים, ולא זה שנמדד עכשיו — זו בדיוק הנעילה
+ * שההערה על `SHEKEL_UNIT` מזהירה ממנה.
+ *
+ * נמדד על הקטלוג החי: 7 שורות חדשות על 4 רשומות (24: SIM ₪1 וחיבור
+ * ללא עלות, 25 ו-30: שתיהן ללא עלות, 35: SIM ₪1 וחיבור ללא עלות).
+ * אף שורה קיימת לא שינתה טקסט או מספר, ואין ולו רשומה אחת שבה
+ * הפרוזה סותרת `spec` קיים.
+ */
+function oneTimeFeeInProse(pkg: Package, labels: string): number | null {
+  const re = new RegExp(
+    String.raw`(?:${labels})\s*:?\s*(?:${SHEKEL_UNIT}\s*(\d[\d,]*(?:\.\d+)?)|(\d[\d,]*(?:\.\d+)?)\s*${SHEKEL_UNIT})`,
+  );
+  const m = re.exec(installationProse(pkg));
+  if (!m) return null;
+  const value = Number(String(m[1] ?? m[2]).replace(/,/g, ""));
+  return Number.isFinite(value) && value >= 0 ? value : null;
+}
+
+/**
+ * תקרת החשבונית שמסלול החשמל מיועד לה, מהפרוזה, כשהשדה `null`.
+ *
+ * ⚠️ אותה הצהרה, נוסח שכן — ושוב במילה אחת. שלוש הרשומות העסקיות
+ * של סלקום אומרות את אותו דבר: id 141 `חשבונית עד חודשית עד 2500 ₪`,
+ * id 143 `חשבונית עד חודשית עד 5000₪` — שתיהן נושאות את השדה — ו-id
+ * 140 `חשבונית **חד** חודשית עד 5,000 ₪`, שנושאת `null`.
+ * `compareRows(["140","143"])` הדפיס
+ * `מיועד לחשבונית חודשית | — ‖ עד ₪5,000`, ולכן מי שהשווה את ההנחה
+ * של 6% (id 140) להנחה של 8% (id 143) קרא שרק השנייה מוגבלת לסגמנט
+ * — בזמן שסגמנט הזכאות של שתיהן זהה. שלוש אלה הן כל המסלולים
+ * העסקיים בקטלוג, כלומר בדיוק הזוגות שלקוח עסקי משווה.
+ *
+ * ⚠️ והעוגן הוא `חשבונית` + `עד` + סכום, בחלון שאינו חוצה שורה
+ * (`\n` הוא מפריד הבלוקים שהמחלץ מייצר) — אותו מבנה חלון שמחזיק את
+ * `extraUnitCostInProse`. נמדד: רשומה אחת בלבד (140 → 5000), ואין
+ * ולו רשומה אחת שבה הפרוזה סותרת `spec` קיים.
+ */
+function maxMonthlyBillInProse(pkg: Package): number | null {
+  const re = new RegExp(String.raw`חשבונית[^.|\n]{0,24}?עד\s*(\d[\d,]*)\s*${SHEKEL_UNIT}`);
+  const m = re.exec(installationProse(pkg));
+  if (!m) return null;
+  const value = Number(String(m[1]).replace(/,/g, ""));
+  return Number.isFinite(value) && value > 0 ? value : null;
+}
+
 /**
  * האם הרשומה מצהירה בפרוזה שמגדיל הטווח כלול במחיר.
  *
@@ -1922,10 +2032,13 @@ export function cardStats(pkg: Package): Stat[] {
     // ⚠️ גם דקות לחו״ל. זה היה השדה היחיד שנשאר בלי השער: id 110
     // אומר "עד 100 דקות שיחה מישראל ל-27 יעדים בחו\"ל (אופציונלי)"
     // והאריח הדפיס "100" כעובדה, וכך גם ids 42, 54, 64, 65, 66 ו-69.
-    if (out.length < 3 && isCount(spec.intlMinutes)) {
+    // ⚠️ `?? intlMinutesInProse` — `null` אינו "אין מה לקרוא", וזו
+    // אותה נגזרת אחת לשני המשטחים שההערה על `intlExtra` מתעדת.
+    const intlMinutes = spec.intlMinutes ?? intlMinutesInProse(pkg);
+    if (out.length < 3 && isCount(intlMinutes)) {
       out.push({
-        value: `${upTo(pkg, "minutes", spec.intlMinutes)}${nf.format(spec.intlMinutes)}${intlExtra(pkg, spec.intlMinutes)}`,
-        caption: INTL_MINUTES_CAPTION(spec.intlMinutes),
+        value: `${upTo(pkg, "minutes", intlMinutes)}${nf.format(intlMinutes)}${intlExtra(pkg, intlMinutes)}`,
+        caption: INTL_MINUTES_CAPTION(intlMinutes),
       });
     }
     return out.slice(0, 3);
@@ -2091,14 +2204,20 @@ export function detailRows(pkg: Package): { label: string; value: string }[] {
      * שער שקורא תווית קבועה ("דקות לחו״ל") היה מפספס את האריח של
      * חבילה עם דקה אחת, ואותה עובדה הייתה מודפסת פעמיים.
      */
-    if (isCount(s.intlMinutes) && !tiled.has(INTL_MINUTES_CAPTION(s.intlMinutes))) {
+    // ⚠️ `?? intlMinutesInProse` — ראה את ההערה על הקורא.
+    const intlMinutes = s.intlMinutes ?? intlMinutesInProse(pkg);
+    if (isCount(intlMinutes) && !tiled.has(INTL_MINUTES_CAPTION(intlMinutes))) {
       rows.push({
-        label: INTL_MINUTES_CAPTION(s.intlMinutes),
-        value: `${upTo(pkg, "minutes", s.intlMinutes)}${nf.format(s.intlMinutes)}${intlExtra(pkg, s.intlMinutes)}`,
+        label: INTL_MINUTES_CAPTION(intlMinutes),
+        value: `${upTo(pkg, "minutes", intlMinutes)}${nf.format(intlMinutes)}${intlExtra(pkg, intlMinutes)}`,
       });
     }
-    fee("עלות SIM", s.simCost);
-    fee("דמי חיבור", s.connectionFee);
+    /*
+     * ⚠️ `?? oneTimeFeeInProse` — שתי שורות החיוב החד-פעמי של הסלולר
+     * היו האחרונות בקובץ שקראו את ה-`spec` לבדו. ראה את הקורא.
+     */
+    fee("עלות SIM", s.simCost ?? oneTimeFeeInProse(pkg, SIM_FEE_LABEL));
+    fee("דמי חיבור", s.connectionFee ?? oneTimeFeeInProse(pkg, CONNECTION_FEE_LABEL));
     fee("דמי מעבר", s.transferFee);
     /*
      * ⚠️ `esim: false` הוא **נתון** ולכן נאמר, בדיוק מאותו טעם שההערה
@@ -2311,8 +2430,10 @@ export function detailRows(pkg: Package): { label: string; value: string }[] {
      * ש-`proseCapsAt` ו-`discountIsCapped` נבנו נגדה, והשדה הזה היה
      * המשטח היחיד שלא עבר דרך שום שער — מודפס ישר מ-`shekels`.
      */
-    if (typeof s.maxMonthlyBill === "number") {
-      rows.push({ label: "מיועד לחשבונית חודשית", value: `עד ${shekels(s.maxMonthlyBill)}` });
+    /* ⚠️ `?? maxMonthlyBillInProse` — `null` אינו "אין מה לקרוא". */
+    const maxMonthlyBill = s.maxMonthlyBill ?? maxMonthlyBillInProse(pkg);
+    if (typeof maxMonthlyBill === "number") {
+      rows.push({ label: "מיועד לחשבונית חודשית", value: `עד ${shekels(maxMonthlyBill)}` });
     }
     // אותה תלת-מצביות כמו למעלה, בכיוון ההפוך: רק השלילי נכתב,
     // ולכן מסלול עם התחייבות מוצהרת נראה כמו מסלול שלא ידוע עליו דבר.
