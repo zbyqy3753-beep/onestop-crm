@@ -6,6 +6,7 @@ import { PackageCard } from "./PackageCard";
 import { CompareTray, MAX_COMPARE } from "./CompareTray";
 import {
   CUSTOMER_TYPE_HE,
+  HIDDEN_COMPARE_CAPTION,
   PACKAGES_CAPTION,
   PLANS_CAPTION,
   promoRise,
@@ -551,7 +552,24 @@ export function facetOptions(packages: Package[], f: CatalogFilters) {
 
 export function hasAnyFilterControl(packages: Package[], f: CatalogFilters): boolean {
   const isElectric = packages[0]?.category === "electricity";
-  const bounds = priceBoundsOf(packages);
+  /*
+   * ⚠️ אותה מדידה שהמחוון עצמו מרונדר בה, ולא מדידה שכנה.
+   *
+   * ההערה על השער הזה מצהירה שאלה "**אותם** שלושה תנאים, ממקום אחד,
+   * כדי שלא יתיישנו בנפרד" — ושני הפרטים של ציר המחיר התיישנו בדיוק
+   * כך: ה-JSX דורש `priceBounds.max > priceBounds.min` ומודד על
+   * `packages.filter(matchesFilters(…, "maxPrice"))`, בזמן שכאן נבדק
+   * `!= null` על הרשימה הלא-מסוננת. רשימה שכל מחיריה מתעגלים כלפי
+   * מעלה לאותו מספר (`ceil(min) === ceil(max)`), עם ספק אחד וסוג
+   * אחד, החזירה `true` — `div` ריק מתחת ל"סינון" ול"נקה הכל", בדיוק
+   * הפקד-שאינו-שם שההערה נכתבה כדי לסגור.
+   *
+   * ⚠️ אינו נגיש ב-18 המשטחים שהדף מגיש היום (3 לשוניות + 15 מקטעי
+   * עמוד ספק): הקרוב ביותר הוא `provider/sting-tv#home`, שניצל רק
+   * בזכות `types === 2`, וארבעת המשטחים עם `types === 1` כולם חשמל,
+   * ששם `!isElectric` מכבה את הענף ממילא. שער לרענון הבא.
+   */
+  const bounds = priceBoundsOf(packages.filter((p) => matchesFilters(p, f, "maxPrice")));
   /* אותם מונים שהכרטיס מרנדר, ולכן אותה תקרה — ראה `facetMaxPrice`. */
   const facets = facetOptions(packages, f);
   return (
@@ -559,7 +577,7 @@ export function hasAnyFilterControl(packages: Package[], f: CatalogFilters): boo
     f.providers.length > 0 ||
     facets.types.length > 1 ||
     f.types.length > 0 ||
-    (bounds != null && !isElectric)
+    (bounds != null && bounds.max > bounds.min && !isElectric)
   );
 }
 
@@ -1239,6 +1257,16 @@ export function CatalogBrowser({ packages, category }: { packages: Package[]; ca
             ⚠️ ובחשמל אלה **מסלולים**. רצועת השירותים ב-`page.tsx` קוראת
             לאותן 18 רשומות `PLANS_CAPTION`, והשורה הזו קראה להן "חבילות"
             — שתי תצוגות של אותו נתון, בשני שמות, באותו מסך.
+
+            ⚠️ ו**התואר** של המונה שמוסתר בסינון נשאר בנקבה, בתוך אותה
+            פסקה. הפסוקית הראשונה של התיקון שמעל הוחלה על השם ולא על
+            התואר: בלשונית החשמל אותה שורה (`aria-live="polite"`)
+            הדפיסה "3 **מסלולים** מתוך 18 · 2 מההשוואה **מוסתרות**
+            בסינון" — זכר ונקבה על אותו נתון, במשפט אחד. נמדד על ids
+            150 ו-147 (`חוסכים בלילה 20%`, שתיהן `customerType:
+            "private"`): סימון שתיהן להשוואה ואז לחיצה על השבב "לקוח
+            עסקי" מדליקה את המונה. שאר המונים בדף כבר מגודרים
+            (`countLabel`, `trayNoun`, "אין מסלולים שמתאימים לסינון").
           */}
           <p className="text-sm text-lp-ink-2" aria-live="polite">
             <span className="nums font-semibold text-lp-ink">{results.length}</span>{" "}
@@ -1249,7 +1277,8 @@ export function CatalogBrowser({ packages, category }: { packages: Package[]; ca
             {hiddenCompare > 0 && (
               <span className="nums text-lp-ink-2">
                 {" "}
-                · {hiddenCompare} מההשוואה {hiddenCompare === 1 ? "מוסתרת" : "מוסתרות"} בסינון
+                · {hiddenCompare} מההשוואה {HIDDEN_COMPARE_CAPTION(hiddenCompare, isElectric)}{" "}
+                בסינון
               </span>
             )}
           </p>

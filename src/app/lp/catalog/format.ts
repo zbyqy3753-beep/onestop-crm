@@ -74,6 +74,16 @@ export const PACKAGES_CAPTION = (n: number) => (n === 1 ? "חבילה" : "חבי
 export const PLANS_CAPTION = (n: number) => (n === 1 ? "מסלול" : "מסלולים");
 
 /**
+ * התואר של המונה "מההשוואה … בסינון", במין של שם העצם שלידו.
+ *
+ * ⚠️ כאן, ליד שני הכיתובים שמעל, כדי שלא יתיישן מהם בנפרד. אותה
+ * פסקה בשורת התוצאות הדפיסה `PLANS_CAPTION` (זכר) ומיד אחריו תואר
+ * בנקבה: "3 מסלולים מתוך 18 · 2 מההשוואה מוסתרות בסינון".
+ */
+export const HIDDEN_COMPARE_CAPTION = (n: number, isElectric: boolean) =>
+  isElectric ? (n === 1 ? "מוסתר" : "מוסתרים") : n === 1 ? "מוסתרת" : "מוסתרות";
+
+/**
  * האם הפרוזה של הרשומה מצהירה על **המספר הזה** כתקרה ("עד 600").
  *
  * ⚠️ המקבילה המדויקת של `discountIsCapped`, שחסרה למהירות ולנפח.
@@ -277,8 +287,39 @@ function intlMinutesAreOptional(pkg: Package, value: number): boolean {
  * (`out.length < 3` אינו מתקיים באף אחת משבע הרשומות) — ולכן שניהם
  * קוראים את אותה פונקציה מעצם הבנייה.
  */
+/**
+ * האם הרשומה מגבילה את הדקות האלה ל**יעדים נייחים** בלבד.
+ *
+ * ⚠️ ids 7 (`ACE 5G`) ו-10 (`King 5G`) כותבות `600 דקות לחול ליעדים
+ * נייחים` ו-`500 דקות לחול ליעדים נייחים`, ושתיהן `intlMinutes:
+ * null` — כלומר המספר מגיע למסך דרך קורא הפרוזה, שטוח. ה-"500" של
+ * id 10 יושב בטבלה ליד ה-"500" של id 37 (שבה 100 מהדקות הן גם
+ * לניידים) ושל id 30 (ללא הגבלת יעד): שלושה מספרים זהים על שלוש
+ * תכולות שונות.
+ *
+ * ⚠️ הסייג מודפס ולא נמחק מספר, מאותו כלל של `dataSharedAcrossLines`
+ * ושל `intlExtra`: הרשומה מסרה 600, והתיקון הוא לומר לאילו יעדים.
+ *
+ * ⚠️ והבדיקה נקשרת למספר ה**מודפס** עצמו, כמו ב-`intlMinutesAreOptional`.
+ * ids 37/38/39 כותבות `400 ליעדים נייחים ועוד 100 ליעדים נייחים
+ * וניידים` — הפירוט פנימי והסכום 500 מדויק, ולכן המספר המודפס אינו
+ * צמוד לאף הצהרת יעד והן אינן מסויגות. `(?!\s*(?:ו|,))` מוציא גם את
+ * `ליעדים נייחים וניידים` עצמו.
+ */
+function intlMinutesLandlineOnly(pkg: Package, value: number): boolean {
+  const prose = [logicName(pkg), pkg.description, pkg.benefits].filter(Boolean).join(" ");
+  for (const m of prose.matchAll(/(\d[\d,]*)\s*(?=([\s\S]{0,60}))/g)) {
+    if (Number(String(m[1]).replace(/,/g, "")) !== value) continue;
+    const window = m[2] ?? "";
+    if (!/חו["״']?\s*ל/.test(window)) continue;
+    if (/ליעדים\s+נייחים(?!\s*(?:ו|,))/.test(window)) return true;
+  }
+  return false;
+}
+
 const intlExtra = (pkg: Package, value: number) =>
-  intlMinutesAreOptional(pkg, value) ? " · בתוספת תשלום" : "";
+  (intlMinutesAreOptional(pkg, value) ? " · בתוספת תשלום" : "") +
+  (intlMinutesLandlineOnly(pkg, value) ? " · ליעדים נייחים" : "");
 
 /**
  * האם הרשומה מצהירה על המספר הזה כעל מאגר **משותף** לדקות ול-SMS.
