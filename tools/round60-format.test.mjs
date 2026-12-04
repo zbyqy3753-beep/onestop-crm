@@ -47,14 +47,25 @@ test("סבב 60: שלוש הרשומות האחרות שמזכירות VOD אי�
   assert.equal(vodInProse(byId("72")), false);
   assert.deepEqual(vodRow("72"), { label: "VOD", value: "אינו כלול במחיר" });
 
-  // id 70 נושאת את השדה `true` ואינה מצהירה בפרוזה — הפרוזה נשארת שותקת.
-  assert.equal(vodInProse(byId("70")), null);
+  // ⚠️ עודכן בסבב 72. ההערה כאן קבעה ש-id 70 "אינה מצהירה בפרוזה",
+  // והרשומה מכחישה את זה במילים מפורשות: `VOD: כולל במחיר` — הפריט
+  // ואז ההכללה, הסדר ההפוך מזה ש-`VOD_INCLUDED` הכיר. כלומר זו הייתה
+  // מדידה של השער ולא של הרשומה, והיא קובעה כאן כ"שתיקה".
+  // השורה על המסך אינה זזה: `detailRows` מגישה
+  // `s.vodIncluded ?? vodInProse(pkg)`, ול-70 יש `spec.vodIncluded: true`.
+  assert.equal(vodInProse(byId("70")), true);
   assert.equal(byId("70").spec?.vodIncluded, true);
+  assert.deepEqual(vodRow("70"), { label: "VOD", value: "כלול במחיר" });
 });
 
 test("סבב 60: id 89 היא הרשומה היחידה בקטלוג שהתיקון מזיז", () => {
   const moved = P.filter((p) => vodInProse(p) === true).map((p) => String(p.id));
-  assert.deepEqual(moved.sort(), ["71", "89"]);
+  // ⚠️ `70` נוספה בסבב 72, שבו `VOD_INCLUDED` קיבל גם את הסדר ההפוך
+  // (`VOD: כולל במחיר`) — הצורה שהאח `ROUTER_INCLUDED_BARE` נושא
+  // מאז ומעולם. זו הרחבה של מה שהקורא מזהה, ולא היפוך הכרעה: id 72
+  // (`ללא VOD`) נשארת `false`, ואף שורה על המסך אינה זזה כי שלוש
+  // הרשומות שבסט נושאות `spec.vodIncluded` משל עצמן או כבר הודפסו.
+  assert.deepEqual(moved.sort(), ["70", "71", "89"]);
 });
 
 test("סבב 60: שלילה שנוסחה עם אותו פריט ביניים נשארת שלילה", () => {
