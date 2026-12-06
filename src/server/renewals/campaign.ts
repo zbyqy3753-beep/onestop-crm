@@ -1,6 +1,7 @@
 import "server-only";
 
 import { prisma } from "@/server/db/client";
+import { forwardLeadToOneStopNew } from "@/server/leads/forwardLead";
 import { parseDocument } from "./parse";
 import { parseReply } from "./reply";
 import {
@@ -481,6 +482,9 @@ async function scheduleFromReply(
           cost: 0,
         },
       });
+
+  // ליד חדש שנוצר כאן (ולא עדכון של קיים) עובר גם למערכת ONE STOP החדשה
+  if (!contact.leadId) forwardLeadToOneStopNew(lead.id);
 
   /*
    * ⚠️ הערה ולא רק `followUpAt`.

@@ -14,6 +14,7 @@ import type {
   UpdateLeadInput,
 } from "../types";
 import { leadFromPrisma } from "./mappers";
+import { forwardLeadToOneStopNew } from "@/server/leads/forwardLead";
 
 /**
  * מימוש Prisma של LeadRepository.
@@ -265,6 +266,9 @@ export const prismaLeadRepository: LeadRepository = {
       },
       include: { notes: true, history: true, activity: true },
     });
+
+    // כל ליד, מכל מקור, עובר גם למערכת ONE STOP החדשה — ראה forwardLead.ts
+    forwardLeadToOneStopNew(row.id);
 
     return leadFromPrisma(row);
   },
