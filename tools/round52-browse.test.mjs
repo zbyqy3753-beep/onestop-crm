@@ -139,7 +139,24 @@ test("round52: שתי הרשומות שהמדרגה שלהן שווה ל-price �
 });
 
 test("round52: id 57 היא הרשומה היחידה בקטלוג שהשער הכמותי מזיז", () => {
-  const moved = RAW.filter((p) => {
+  /*
+   * ⚠️ המספר כאן גדל בסבב 74 מ-["57"] ל-["57","2","11","1"], וההבדל
+   * הוא בין **כשירות** לשער לבין **תזוזה** בפועל — שני דברים שהבדיקה
+   * הזו מיזגה. סבב 74 נתן ל-`usableLineTiers` קורא פרוזה (ids 2, 11
+   * ו-1 מוסרות מדרגות במילים ו-`spec.lineTiers` שלהן `null`), ולכן
+   * שלושתן נכנסו לקבוצת הכשירים: מדרגותיהן באמת זולות מהכותרת —
+   * זה התנאי שהקורא עצמו דורש.
+   *
+   * אבל אף אחת מהשלוש אינה **זזה**: ב-ids 11 ו-1
+   * `requiresMultipleLines` כבוי ולכן הענף אינו נקרא בכלל, וב-id 2
+   * `headlinePriceIsSingleUnit` כבר מכריע לפניו (ההערה על
+   * `SINGLE_UNIT_PRICE` נכתבה בשבילה). `priceNote` של שלושתן היה
+   * `null` לפני התיקון ונשאר `null` אחריו — נמדד על כל 109 הרשומות.
+   *
+   * ולכן הבדיקה נפרדת לשתיים: הקבוצה הכשירה, והטענה שהבדיקה
+   * באמת רצתה — ההסתייגות המודפסת זזה אצל id 57 ולבדה.
+   */
+  const eligible = RAW.filter((p) => {
     const t = usableLineTiers(p);
     return (
       typeof p.price === "number" &&
@@ -148,7 +165,20 @@ test("round52: id 57 היא הרשומה היחידה בקטלוג שהשער ה
       t.every((x) => x.price < p.price)
     );
   }).map((p) => String(p.id));
-  assert.deepEqual(moved, ["57"]);
+  assert.deepEqual(eligible.sort(), ["1", "11", "2", "57"]);
+
+  // השער הוא תצוגה בלבד, ומה שהוא הסיר הוא הסתייגות אחת: זו של id 57,
+  // שהמדרגות שלה על אותו כרטיס סתרו אותה.
+  const conditioned = RAW.filter(
+    (p) => priceNote(p)?.value === "המחיר מותנה בכמות המנויים בחבילה",
+  ).map((p) => String(p.id));
+  assert.ok(!conditioned.includes("57"), "id 57 חייבת להישאר בלי ההסתייגות הסותרת");
+  for (const id of ["1", "11", "2"]) {
+    assert.ok(!conditioned.includes(id), `id ${id} לא קיבלה הסתייגות חדשה`);
+    assert.equal(priceNote(byId(id)), null, `priceNote של id ${id} לא זז`);
+  }
+  // והרשומות שההסתייגות נכונה בהן נשארות בה (ההוכחה שהשער לא גרף יותר מדי).
+  for (const id of ["110", "68"]) assert.ok(conditioned.includes(id), `id ${id} איבדה הסתייגות`);
 });
 
 test("round52: מחיר שהתאומות חולקות אינו נאמר כמבדיל", () => {

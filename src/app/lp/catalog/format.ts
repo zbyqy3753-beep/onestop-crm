@@ -1505,8 +1505,120 @@ function includedRouterSurcharge(pkg: Package): number | null {
  * ו-`priceNote` — ולא עותק של אותו `filter`. ההיסטוריה של הקובץ היא
  * שכל שער שהוחזק בשני עותקים התיישן באחד מהם.
  */
+/**
+ * מדרגות הכמות שהרשומה מסרה **במילים**, כשה-`spec` שותק.
+ *
+ * ⚠️ `lineTiers` היה השדה האחרון בקובץ שקרא את ה-`spec` לבדו.
+ * ההערה על `oneTimeFeeInProse` מצהירה שעלות ה-SIM ודמי החיבור "היו
+ * שתי השורות האחרונות בקובץ שקראו את ה-`spec` לבדו" — והספירה
+ * פספסה את השדה הזה, בזמן שתשעה שדות אחרים (`routerDetail`,
+ * `convertersInProse`, `vodInProse`, `extraUnitCostInProse`,
+ * `maxMonthlyBillInProse` ועוד) כבר נופלים לפרוזה במצב הזה.
+ *
+ * שלוש רשומות חיות מוסרות מחירון לפי כמות במילים וקיבלו שורה ריקה,
+ * ובטבלת ההשוואה `—`: id 11 (`Prince`, "2 קווים 34.9 שח כל קו למשך
+ * שנה"), id 2 (`כשר ולדבר יותר`, "שני מנויים ומעלה תשלום חודשי
+ * בסך30 ₪") ו-id 1 (`כשר בסלקום`, אותו ניסוח, ₪25). ids 1 ו-2 הם
+ * ההוכחה החדה: `SINGLE_UNIT_PRICE[1]` נכתב **במיוחד** בשביל הניסוח
+ * של id 2 וכבר קורא ממנו את מחיר המנוי הבודד (₪35) — ומתעלם מהחצי
+ * השני של אותו משפט עצמו (₪30 לשני מנויים ומעלה), שהוא כל תוכנה של
+ * השורה הזו. חצי אחד של ההצהרה נקרא, השני נזרק. וליד id 37, שם
+ * המדרגות כן מודפסות, הזולה מהשתיים נראתה כמי שאין לה הנחת כמות.
+ *
+ * ⚠️ המדרגה חייבת להיות **זולה** מהמחיר שעל הכרטיס, וזו אריתמטיקה
+ * ולא פירסור — אותו נימוק בדיוק כמו ב-`tiersAreAllCheaperThanHeadline`.
+ * זה מה שמפריד מדרגת כמות ממחיר שאחרי ההטבה שנכתב באותה צורה: id 2
+ * ממשיכה ב-"בתום התקופה: 55 ₪ למנוי אחד, **לשני מנויים ומעלה- 50 ₪**",
+ * וללא השער הזה השורה הייתה מדפיסה "2 קווים ומעלה ₪30 · 2 קווים
+ * ומעלה ₪50" — שתי אמירות סותרות על אותה כמות. רשומה בצורת id 68
+ * (שבה דווקא ה-`price` הוא מחיר המדרגה והבודד יקר ממנו) נשארת שותקת,
+ * והכיוון הזה — "לא יודעים, לא מבטיחים" — הוא של כל הקבוצה.
+ *
+ * ⚠️ והשער על ה**זמן**: מדרגה מודפסת רק אם תקופתה ידועה. הרשומה
+ * מדפיסה שורה שנראית כמחירון קבע, ולכן מדרגה שהרשומה הגבילה בזמן
+ * **ולא צמוד לסכום** אינה ניתנת להדפסה בכלל — בלי זה היינו מייצרים
+ * גרסה חדשה של הפגם ש-`tierPricePeriod` נכתב לתקן. זה מה שמשתיק את
+ * id 59 (`400GB plus`), שמוסרת חמש מדרגות (₪35/33/30/28 לפי 2/3/4/5
+ * מנויים) תחת כותרת-בלוק "תעריפים ב 12 החודשים הראשנים" ו-"מהחודש ה
+ * 13 69.90 שח למנוי": התקופה שם מוצהרת על הבלוק כולו ולא ליד
+ * המספרים, ו-`tierPricePeriod` קורא **צמוד לסכום** בהכרעה מתועדת
+ * (id 57 תלויה בה). חמש מדרגות אמיתיות נשארות לא מודפסות, וזה
+ * המחיר הנכון מול הדפסת מחירי מבצע כמחירון קבע.
+ */
+const TIER_UNIT = String.raw`(?:מנויים|מנוי|קווים|קו)`;
+const TIER_WORD_COUNT: Record<number, string> = {
+  2: String.raw`(?:שני|שתי)`,
+  3: String.raw`(?:שלושה|שלוש)`,
+  4: String.raw`(?:ארבעה|ארבע)`,
+  5: String.raw`(?:חמישה|חמש)`,
+};
+const PROSE_TIER: RegExp[] = [
+  // id 11: "2 קווים 34.9 שח" — כמות ואז סכום, יחידה **נדרשת**.
+  new RegExp(
+    String.raw`(?<![\d.,])(\d{1,2})\s*${TIER_UNIT}\s*(?:ומעלה|ויותר|כולל)?[^.\n•]{0,30}?(?<![\d.,])(\d[\d,]*(?:\.\d+)?)\s*${SHEKEL_UNIT}`,
+    "g",
+  ),
+  // id 59: "35 לחודש בהצטרפות 2 מנויים" — סכום ואז כמות.
+  new RegExp(
+    String.raw`(?<![\d.,])(\d[\d,]*(?:\.\d+)?)\s*לחודש[^.\n•]{0,20}?(?<![\d.,])(\d{1,2})\s*${TIER_UNIT}`,
+    "g",
+  ),
+  // ids 2/1: "שני מנויים ומעלה תשלום חודשי בסך30 ₪" — כמות במילה.
+  new RegExp(
+    String.raw`(שני|שתי|שלושה|שלוש|ארבעה|ארבע|חמישה|חמש)\s*${TIER_UNIT}\s*(?:ומעלה|ויותר)[^.\n]{0,40}?בסך\s*(\d[\d,]*(?:\.\d+)?)`,
+    "g",
+  ),
+];
+const TIER_WORD_VALUE: Record<string, number> = {
+  שני: 2,
+  שתי: 2,
+  שלושה: 3,
+  שלוש: 3,
+  ארבעה: 4,
+  ארבע: 4,
+  חמישה: 5,
+  חמש: 5,
+};
+/** האם הרשומה מגבילה מחירים בזמן במקום כלשהו — ולו לא ליד הסכום. */
+const TIER_TIME_CLAIM = /מהחודש\s+ה|בתום\s+ה?תקופה|לאחר\s+מכן|למשך|החודשים\s+הראשו/;
+
+function lineTiersInProse(pkg: Package): { lines: number; price: number }[] {
+  if (pkg.category !== "cellular" || !isMoney(pkg.price)) return [];
+  const prose = installationProse(pkg);
+  const headline = pkg.price;
+  const found = new Map<number, number>();
+  for (let i = 0; i < PROSE_TIER.length; i++) {
+    for (const m of prose.matchAll(PROSE_TIER[i])) {
+      // הצורה השנייה הפוכה בסדר הקבוצות; השלישית מוסרת כמות במילה.
+      const rawLines = i === 1 ? m[2] : m[1];
+      const rawPrice = i === 1 ? m[1] : m[2];
+      const lines = i === 2 ? TIER_WORD_VALUE[rawLines] : Number(rawLines);
+      const price = Number(rawPrice.replace(/,/g, ""));
+      if (!isCount(lines) || !Number.isInteger(lines) || lines < 2 || lines > 10) continue;
+      if (!isMoney(price) || price <= 0 || price >= headline) continue;
+      const seen = found.get(lines);
+      // שני מחירים שונים לאותה כמות — הרשומה מעורפלת, ואין מה להדפיס.
+      if (seen != null && Math.abs(seen - price) >= 0.005) return [];
+      found.set(lines, price);
+    }
+  }
+  if (found.size === 0) return [];
+  const tiers = [...found.entries()]
+    .map(([lines, price]) => ({ lines, price }))
+    .sort((a, b) => a.lines - b.lines);
+  if (TIER_TIME_CLAIM.test(prose) && !tiers.every((t) => tierPricePeriod(pkg, t.price) != null)) {
+    return [];
+  }
+  return tiers;
+}
+
 export function usableLineTiers(pkg: Package): { lines: number; price: number }[] {
   const raw = specOf<Partial<CellularSpec>>(pkg).lineTiers;
+  // ⚠️ `null`/חסר הוא "ה-`spec` שותק" ונופל לפרוזה; שדה שאינו מערך
+  // הוא רשומה **פגומה** ונפסל בשקט, וההבדל הזה מתועד ב-`savings.ts`
+  // (שורה 1636) ומקובע בבדיקה. רענון שיכתוב `"lineTiers": "2"` לא
+  // ייצר מדרגות מהפרוזה דרך הדלת האחורית.
+  if (raw == null) return lineTiersInProse(pkg);
   if (!Array.isArray(raw)) return [];
   return raw.filter(
     (t): t is { lines: number; price: number } =>
@@ -1531,7 +1643,17 @@ function tierLines(pkg: Package, lines: number): string {
   const plain = lines === 1 ? "קו אחד" : `${lines} קווים`;
   const prose = [logicName(pkg), pkg.description, pkg.benefits].filter(Boolean).join(" ");
   // ⚠️ קו בודד נכתב בפרוזה גם במילים ("קו אחד ומעלה") ולא רק בספרה.
-  const n = lines === 1 ? "(?:(?<!\\d)1(?!\\d)|קו\\s*אחד)" : `(?<!\\d)${lines}(?!\\d)`;
+  //
+  // ⚠️ וכך גם כל כמות אחרת, וזה היה חור בדיוק בצורה שהקורא החדש
+  // מביא: ids 2 ו-1 כותבות "**שני** מנויים ומעלה" בלי שום ספרה,
+  // ולכן המגדיל "ומעלה" לא נדלק והשורה הכריזה "2 קווים ₪30" —
+  // כלומר לקוח עם שלושה קווים לא ידע ש-₪30 חל גם עליו, הפגם
+  // שהפונקציה הזו נכתבה כדי למנוע, רק בניסוח השכן.
+  const word = TIER_WORD_COUNT[lines];
+  const n =
+    lines === 1
+      ? "(?:(?<!\\d)1(?!\\d)|קו\\s*אחד)"
+      : `(?:(?<!\\d)${lines}(?!\\d)${word ? `|${word}` : ""})`;
   const unit = "\\s*(?:מנויים|מנוי|קווים|קו)?\\s*";
   if (new RegExp(`${n}${unit}(?:ומעלה|ויותר)`).test(prose)) return `${plain} ומעלה`;
   const range = prose.match(
