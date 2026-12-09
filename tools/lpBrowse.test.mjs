@@ -1136,7 +1136,17 @@ test("הסתייגות 'מסלול משפחתי' אינה מודפסת על חב
     `חבילת בית קיבלה הסתייגות משפחתית: ${JSON.stringify(note)}`,
   );
   // ובסלולר ההסתייגות דווקא כן נאמרת.
-  const cell = byCategory(ALL, "cellular").find((p) => p.price != null && !requiresMultipleLines(p));
+  /*
+   * ⚠️ וגם **בלי מדרגות כמות**. ענף `familyPriceOnly` ב-`priceNote`
+   * מושתק במכוון כשהרשומה מסרה מדרגות (ההערה שם: "אותה עובדה, שני
+   * ניסוחים"), ולכן רשומה עם מדרגות אינה יכולה להוכיח שההסתייגות
+   * נאמרת בסלולר. הבחירה הראשונה נפלה בסבב 75 על id 129, שקיבלה
+   * שורת מדרגות מהפרוזה — כלומר הפיקסצ'ר התיישן, לא השער.
+   */
+  const cell = byCategory(ALL, "cellular").find(
+    (p) => p.price != null && !requiresMultipleLines(p) && usableLineTiers(p).length === 0,
+  );
+  assert.ok(cell, "אין חבילת סלולר בלי מדרגות — ההוכחה התיישנה");
   const cellNamed = { ...cell, name: `${cell.name} FAMILY`, rawName: `${cell.rawName ?? cell.name} FAMILY` };
   assert.ok(priceNote(cellNamed)?.value.includes("משפחתי"), "ההסתייגות נעלמה גם בסלולר");
 });

@@ -1862,6 +1862,38 @@ export function proseFloorsAt(pkg: Package, value: number): boolean {
 }
 
 /**
+ * כל המחירים ש-`perLinePrice` יכולה לפרסם על הרשומה.
+ *
+ * ⚠️ **שלושה** ולא שניים. `proseFloorsAt` נכתב סביב הנימוק "המספר
+ * שמגיע לכותרת הוא מה ש-`perLinePrice` מחזירה", ונבדקו `price`
+ * ו-`afterPrice` — בזמן ש-`perLinePrice` מחזירה גם `tier.price` מתוך
+ * `spec.lineTiers` (ראה שם), כלומר מספר שלישי שאף שער לא בדק.
+ *
+ * אומת בהרצה על שיבוט של id 121 (הנבחרת בקו בודד) עם מדרגות בצורת
+ * id 68 (`[{2,44.9},{3,39.9}]`) ועם משפט הרצפה האמיתי של id 85
+ * (`priceAfterPromoNote: "לאחר מכן מ-100 ₪ לחודש"`), אותו משפט בדיוק
+ * פעמיים: על ה-`price` הרשומה נפסלת, ועל מחיר ה**מדרגה** היא עברה,
+ * הפכה לבחירה, והדף הדפיס "₪25 לקו" ו-₪3,000 בשנה על מספר שהרשומה
+ * עצמה קוראת לו "**מ**-25 ₪" — ₪120 של ניפוח. הכיוון כאן הוא ניפוח
+ * ולא פסילה, ולכן זה חמור מהצד השני של אותה אסימטריה.
+ *
+ * ⚠️ **כל** המדרגות ולא המדרגה בכמות המבוקשת: הפונקציה נקראת משערי
+ * `isComparable`, שמכריעים אם הרשומה בבריכה בכלל — לפני שידוע באיזו
+ * כמות הגולש ישאל. רשומה שהצהירה רצפה על מדרגה כלשהי אינה מוסרת
+ * מחירון מוצק.
+ *
+ * נמדד על כל 109 הרשומות: ארבע נושאות `lineTiers` (57, 68, 36, 37)
+ * ואף אחת מהן אינה מצהירה רצפה על מחיר מדרגה — אפס תזוזה בבריכה
+ * (11 סלולר, 2 בית) ובכל 160 הבחירות. זה שער לרענון הבא.
+ */
+function publishedPrices(p: Package): number[] {
+  const out = [p.price, afterPrice(p)];
+  const tiers = tierTable((p as MonthlyPackage).spec as Partial<CellularSpec>);
+  if (tiers) for (const t of tiers) out.push(t.price);
+  return out.filter((v): v is number => typeof v === "number" && Number.isFinite(v));
+}
+
+/**
  * מחיר שהרשומה עצמה מצהירה עליו כעל מחיר **התחלתי** אינו מחיר שהמנוע
  * מתמחר בו חיסכון.
  *
@@ -1872,10 +1904,10 @@ export function proseFloorsAt(pkg: Package, value: number): boolean {
  * על אותו מספר שתי אמירות סותרות, וההבטחה המספרית — "אפשר לחסוך עד
  * ₪3,000 בשנה" — נבנתה דווקא על זו הגורפת.
  *
- * ⚠️ נבדקים **שני** המחירים שהמנוע מפרסם (`price` ו-`afterPrice`),
+ * ⚠️ נבדקים **שלושת** המחירים שהמנוע מפרסם (ראה `publishedPrices`),
  * ולא `price` לבדו, מאותו טעם של `headlineIsLineTierPrice`: המספר
  * שמגיע לכותרת הוא מה ש-`perLinePrice` מחזירה, והוא יכול להיות כל
- * אחד מהשניים.
+ * אחד מהשלושה.
  *
  * נמדד על כל 109 הרשומות: id 85 היא ההתאמה היחידה, והיא נפסלת היום
  * בארבעה שערים אחרים (`hasKnownAfterPrice`, `declaresRiseInText`,
@@ -1883,8 +1915,8 @@ export function proseFloorsAt(pkg: Package, value: number): boolean {
  * ובבחירות. זה שער לרענון הבא, לא מספר שעל המסך.
  */
 function priceIsFloor(p: Package): boolean {
-  for (const value of [p.price, afterPrice(p)]) {
-    if (typeof value === "number" && Number.isFinite(value) && proseFloorsAt(p, value)) return true;
+  for (const value of publishedPrices(p)) {
+    if (proseFloorsAt(p, value)) return true;
   }
   return false;
 }

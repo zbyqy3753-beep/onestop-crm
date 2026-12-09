@@ -1,0 +1,78 @@
+/**
+ * סבב 75 — מדרגת כמות שהרשומה מוסרת והטבלה הכחישה.
+ *
+ * `PROSE_TIER[0]` דרש סימן מטבע **צמוד** אחרי הסכום ("2 קווים 34.9 שח"
+ * של id 11). id 129 כותבת את אותה הצהרה בדיוק כשמגדיר היחידה-לקו תופס
+ * את מקום סימן המטבע — "קו ראשון 39 , בצירוף 2 קווים ומעלה 35 לקו" —
+ * ולכן אף תבנית לא נדלקה, ושורת "מחיר לפי מספר קווים" הדפיסה `—` ליד
+ * id 11 שקיבלה שורה מלאה.
+ *
+ * ⚠️ המספרים שעל המסך: בריכת ההשוואה (11 סלולר, 2 בית) וכל 160
+ * הבחירות בשני המסלולים ובכל 1..10 הקווים — זהות לפני ואחרי. המדרגות
+ * בפרוזה הן משטח של `format.ts` לבדו; `savings.ts` קורא `spec.lineTiers`,
+ * ו-id 129 מוסרת `null` שם. מה שזז הוא שורה אחת בכרטיס ובטבלה, במכוון.
+ */
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+const { basePackages } = await import("../src/app/lp/catalog/catalog.ts");
+const { usableLineTiers, detailRows } = await import("../src/app/lp/catalog/format.ts");
+
+const PKGS = basePackages();
+const byId = (id) => PKGS.find((p) => String(p.id) === String(id));
+
+test("id 129 מדפיסה את מדרגת הכמות שהיא נוקבת בה (35 לקו, 2 קווים ומעלה)", () => {
+  const p = byId(129);
+  assert.ok(p, "id 129 חייבת להיות בקטלוג");
+  assert.match(p.description ?? "", /2 קווים ומעלה 35 לקו/);
+
+  assert.deepEqual(usableLineTiers(p), [{ lines: 2, price: 35 }]);
+
+  const row = detailRows(p).find((r) => r.label === "מחיר לפי מספר קווים");
+  assert.ok(row, "השורה חייבת להופיע — לפני התיקון הטבלה הדפיסה `—`");
+  assert.equal(row.value, "2 קווים ומעלה ₪35");
+});
+
+test("יחידת ה-לקו היא חלופה לסימן המטבע, ולא תחתיו", () => {
+  // id 11 כותבת את אותה עובדה עם סימן מטבע — חייבת להישאר כפי שהיא.
+  assert.deepEqual(usableLineTiers(byId(11)), [{ lines: 2, price: 34.9 }]);
+});
+
+/**
+ * ⚠️ הסכום חייב להיות **צמוד** למגדיר. חלון בין המספר ל-"לקו" היה
+ * קורא יחידת נתון כמחיר מדרגה: "עד 20GB לקו" על רשומה ב-₪39 עובר את
+ * שני שערי השפיות (`2 ≤ lines ≤ 10`, `price < headline`) ומדפיס
+ * "2 קווים ₪20" — הנחה שהרשומה אינה מעניקה.
+ */
+test("יחידת נתון בין הסכום למגדיר חוסמת את ההתאמה", () => {
+  const base = byId(129);
+  const clone = (description) => ({ ...base, description, benefits: null, priceAfterPromoNote: null });
+
+  assert.deepEqual(usableLineTiers(clone("2 קווים ומעלה, עד 20GB לקו")), []);
+  assert.deepEqual(usableLineTiers(clone("2 קווים ומעלה, 3000 דקות שיחה לקו")), []);
+  // ואותו משפט כשהמספר באמת צמוד — כן נקרא.
+  assert.deepEqual(usableLineTiers(clone("2 קווים ומעלה 20 לקו")), [{ lines: 2, price: 20 }]);
+  assert.deepEqual(usableLineTiers(clone("2 מנויים ומעלה 20 למנוי")), [{ lines: 2, price: 20 }]);
+});
+
+/**
+ * ⚠️ אין סחיפה: בכל 109 הרשומות נוספה התאמה אחת בדיוק, id 129.
+ * המפה הזו מקובעת כמות שהיא — רשומה חדשה שתיכנס לכאן היא שינוי שצריך
+ * להיראות בדיף.
+ */
+test("מפת המדרגות בפרוזה על כל הקטלוג", () => {
+  const map = PKGS.filter((p) => usableLineTiers(p)?.length)
+    .map((p) => `${p.id}:${usableLineTiers(p).map((t) => `${t.lines}@${t.price}`).join("|")}`)
+    .sort();
+
+  assert.deepEqual(map, [
+    "11:2@34.9",
+    "129:2@35",
+    "1:2@25",
+    "2:2@30",
+    "36:2@39.9|3@34.9",
+    "37:2@59.9|3@54.9",
+    "57:3@33|4@30",
+    "68:2@44.9|3@39.9",
+  ]);
+});

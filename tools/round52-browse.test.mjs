@@ -165,7 +165,13 @@ test("round52: id 57 היא הרשומה היחידה בקטלוג שהשער ה
       t.every((x) => x.price < p.price)
     );
   }).map((p) => String(p.id));
-  assert.deepEqual(eligible.sort(), ["1", "11", "2", "57"]);
+  /*
+   * ⚠️ id 129 נוספה לקבוצה בסבב 75, מאותו טעם בדיוק ששלוש האחרות
+   * נוספו בסבב 74: `PROSE_TIER[0]` קיבל את מגדיר ה"לקו" כחלופה
+   * לסימן המטבע, ולכן "2 קווים ומעלה 35 לקו" נקרא עכשיו. גם היא
+   * **כשירה ואינה זזה** — `priceNote` שלה היה `null` ונשאר `null`.
+   */
+  assert.deepEqual(eligible.sort(), ["1", "11", "129", "2", "57"]);
 
   // השער הוא תצוגה בלבד, ומה שהוא הסיר הוא הסתייגות אחת: זו של id 57,
   // שהמדרגות שלה על אותו כרטיס סתרו אותה.
@@ -173,7 +179,7 @@ test("round52: id 57 היא הרשומה היחידה בקטלוג שהשער ה
     (p) => priceNote(p)?.value === "המחיר מותנה בכמות המנויים בחבילה",
   ).map((p) => String(p.id));
   assert.ok(!conditioned.includes("57"), "id 57 חייבת להישאר בלי ההסתייגות הסותרת");
-  for (const id of ["1", "11", "2"]) {
+  for (const id of ["1", "11", "129", "2"]) {
     assert.ok(!conditioned.includes(id), `id ${id} לא קיבלה הסתייגות חדשה`);
     assert.equal(priceNote(byId(id)), null, `priceNote של id ${id} לא זז`);
   }
