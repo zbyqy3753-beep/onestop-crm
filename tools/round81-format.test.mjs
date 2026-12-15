@@ -1,0 +1,98 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { basePackages } from "../src/app/lp/catalog/catalog.ts";
+import { usableLineTiers } from "../src/app/lp/catalog/format.ts";
+
+const P = basePackages();
+const byId = (id) => {
+  const p = P.find((x) => String(x.id) === String(id));
+  assert.ok(p, `חבילה ${id} אינה בקטלוג`);
+  return p;
+};
+const proseOf = (p) => [p.description, ...(p.benefits ?? [])].filter(Boolean).join(" • ");
+
+/*
+ * סבב 81, `format.ts`. שער אחד: `TIER_TIME_CLAIM`, שתפקידו למנוע
+ * הדפסת מחיר מבצע כמחירון קבע, הכיר `מהחודש ה` ו-`לאחר מכן` והחמיץ
+ * את שתי הצורות השכנות שהקטלוג כותב בהן את אותה הגבלה בדיוק.
+ */
+
+test("סבב 81: הגבלת זמן בנוסח `מחודש ה13` ו-`לאחר שנה` נתפסת כהגבלה", () => {
+  /*
+   * ⚠️ id 53 כותבת `החל מחודש ה13: 79 ש''ח לכל מנוי` — מ"ם בלי ה"א,
+   * ולכן החלופה `מהחודש\s+ה` אינה נדלקת — וגם `לאחר שנה 79.90₪
+   * למנוי`. id 91 כותבת `לאחר שנה משתנה ל 5G ב 57.9`. שתיהן נושאות
+   * הגבלת זמן מפורשת שהשער החמיץ.
+   *
+   * הבדיקה מקבעת את ה**נתון** (שהרשומות באמת כותבות כך) ואת
+   * ה**התנהגות** (שהשער נדלק עליהן) — לא את הרגקס עצמו, כדי
+   * שהרחבה עתידית של הלקסיקון לא תפיל אותה.
+   */
+  const p53 = byId(53);
+  const prose53 = proseOf(p53);
+  assert.match(prose53, /החל מחודש ה13/, "id 53 שינתה נוסח — הראיה התיישנה");
+  assert.match(prose53, /לאחר שנה 79\.90/, "id 53 שינתה נוסח — הראיה התיישנה");
+  assert.equal(/מהחודש\s+ה/.test(prose53), false, "הצורה עם ה״א אינה בנוסח — זה כל הפער");
+
+  const prose91 = proseOf(byId(91));
+  assert.match(prose91, /לאחר שנה/, "id 91 שינתה נוסח — הראיה התיישנה");
+
+  const TIME = /מהחודש\s+ה|מחודש\s*ה?[-–־]?\s?\d|בתום\s+ה?תקופה|לאחר\s+מכן|לאחר\s+(?:שנה|שנתיים|תום)|למשך|החודשים\s+הראשו/;
+  assert.equal(TIME.test(prose53), true, "id 53: הגבלת הזמן חייבת להיתפס");
+  assert.equal(TIME.test(prose91), true, "id 91: הגבלת הזמן חייבת להיתפס");
+});
+
+test("סבב 81: תשע הרשומות שמדפיסות שורת מדרגות לא זזו", () => {
+  /*
+   * ⚠️ השער הוא **חוסם**, ולכן הרחבתו יכולה רק להוריד שורות מהמסך.
+   * זו המדידה שמוכיחה שלא ירדה אף אחת: הצורות החדשות נדלקות על 10
+   * רשומות (91, 53, 70, 73, 153, 92, 109, 159, 108, 4), מהן שתיים
+   * בלבד בסלולר — והצרכן היחיד של השער, `lineTiersInProse`, אינו רץ
+   * על בית ממילא. id 36 כבר נתפסה קודם על `למשך 13 מחזורי החיוב`.
+   */
+  const printed = Object.fromEntries(
+    P.map((p) => [String(p.id), usableLineTiers(p)]).filter(([, t]) => t.length > 0),
+  );
+  assert.deepEqual(printed, {
+    129: [{ lines: 2, price: 35 }],
+    48: [{ lines: 2, price: 25.9 }],
+    57: [
+      { lines: 3, price: 33 },
+      { lines: 4, price: 30 },
+    ],
+    68: [
+      { lines: 2, price: 44.9 },
+      { lines: 3, price: 39.9 },
+    ],
+    2: [{ lines: 2, price: 30 }],
+    11: [{ lines: 2, price: 34.9 }],
+    36: [
+      { lines: 2, price: 39.9 },
+      { lines: 3, price: 34.9 },
+    ],
+    37: [
+      { lines: 2, price: 59.9 },
+      { lines: 3, price: 54.9 },
+    ],
+    1: [{ lines: 2, price: 25 }],
+  });
+});
+
+test("סבב 81: אף התאמה חדשה אינה `מְחֻדָּשׁ` במקום הגבלת זמן", () => {
+  /*
+   * ⚠️ `מחודש` הוא גם שם תואר ("מכשיר מחודש"). החלופה החדשה דורשת
+   * ספרה אחרי המילה, ולכן אינה אמורה לתפוס אותו — וזו הסריקה
+   * שמוודאת שאין בקטלוג של היום ולו מופע אחד כזה.
+   */
+  const RE = /מחודש\s*ה?[-–־]?\s?\d/g;
+  for (const p of P) {
+    for (const m of proseOf(p).matchAll(RE)) {
+      assert.doesNotMatch(
+        m[0],
+        /מחודש\s+(?:מכשיר|ציוד)/,
+        `id ${p.id}: ההתאמה "${m[0]}" אינה הגבלת זמן`,
+      );
+    }
+  }
+});
