@@ -187,7 +187,21 @@ function rangeCapsAtSpeed(prose: string, value: number): boolean {
 }
 
 function proseCapsAt(pkg: Package, value: number, kind: CapKind): boolean {
-  const prose = [logicName(pkg), pkg.description, pkg.benefits].filter(Boolean).join(" ");
+  /*
+   * ⚠️ ו-`priceAfterPromoNote` — השדה ה**רביעי**. הנימוק כבר כתוב מילה
+   * במילה מעל התאום `discountIsCapped` ב-`catalog.ts`: חמשת שערי הנוסח
+   * ב-`savings.ts` קוראים את ארבעת השדות דרך `gateText`, ושער התקרה
+   * נעצר על שלושה. כאן הוא נעצר על אותם שלושה, ואותה הצהרת "עד" בדיוק
+   * הניבה שתי תוצאות לפי השדה שהיא יושבת בו — תקרה שנכתבת דווקא בשדה
+   * הזה הייתה מודפסת כאריח של שיעור קבוע.
+   *
+   * ⚠️ **אפס תזוזה נמדדה:** 11 הרשומות שנושאות `priceAfterPromoNote`
+   * (42, 58, 61, 23, 92, 132, 109, 108, 85, 83, 81) אינן נושאות בו
+   * הצהרת "עד" כלל, ולכן אף אריח אינו זז. השער הוא לרענון הבא.
+   */
+  const prose = [logicName(pkg), pkg.description, pkg.benefits, pkg.priceAfterPromoNote]
+    .filter(Boolean)
+    .join(" ");
   if (kind === "speed" && rangeCapsAtSpeed(prose, value)) return true;
   for (const m of prose.matchAll(
     // ⚠️ חלון היחידה ב-lookahead, אחרת הוא **נבלע**: כשהוא נצרך
@@ -1674,7 +1688,7 @@ const PROSE_TIER: RegExp[] = [
   ),
   // ids 2/1: "שני מנויים ומעלה תשלום חודשי בסך30 ₪" — כמות במילה.
   new RegExp(
-    String.raw`(שני|שתי|שלושה|שלוש|ארבעה|ארבע|חמישה|חמש)\s*${TIER_UNIT}\s*(?:ומעלה|ויותר)[^.\n]{0,40}?בסך\s*(\d[\d,]*(?:\.\d+)?)`,
+    String.raw`(שני|שתי|שלושה|שלוש|ארבעה|ארבע|חמישה|חמש)\s*${TIER_UNIT}\s*(?:ומעלה|ויותר|ואילך)[^.\n]{0,40}?בסך\s*(\d[\d,]*(?:\.\d+)?)`,
     "g",
   ),
   // id 28 בצורה שאין לה היום התאמה: **סימן המטבע לפני המספר**.
@@ -1810,7 +1824,10 @@ function tierLines(pkg: Package, lines: number): string {
       ? "(?:(?<!\\d)1(?!\\d)|קו\\s*אחד)"
       : `(?:(?<!\\d)${lines}(?!\\d)${word ? `|${word}` : ""})`;
   const unit = "\\s*(?:מנויים|מנוי|קווים|קו)?\\s*";
-  if (new RegExp(`${n}${unit}(?:ומעלה|ויותר)`).test(prose)) return `${plain} ומעלה`;
+  // ⚠️ ו-`ואילך`, הצורה השלישית — חיה בקטלוג (id 42: `לרוכשים 3 מנויים
+  // ואילך`) ולא הייתה ברשימה. בלעדיה השורה הייתה מכריזה "3 קווים ₪30"
+  // כאילו המחיר חל על שלושה בלבד, בדיוק הפגם שהמגדיל הזה נכתב למנוע.
+  if (new RegExp(`${n}${unit}(?:ומעלה|ויותר|ואילך)`).test(prose)) return `${plain} ומעלה`;
   const range = prose.match(
     new RegExp(`(?<!\\d)(\\d+)\\s*[-–]\\s*${lines}(?!\\d)\\s*(?:מנויים|מנוי|קווים|קו)`),
   );
@@ -1878,7 +1895,14 @@ function tierPricePeriod(pkg: Package, price: number): string | null {
   const amount = Number.isInteger(price) ? `${digits}(?:[.,]0{1,2})?` : `${digits}0?`;
   const m = prose.match(
     new RegExp(
-      String.raw`(?<![\d.,])${amount}(?![\d.,])\s*${SHEKEL_UNIT}[^|]{0,20}?למשך\s+(שנה|\d+\s*(?:מחזורי\s+ה?חיוב(?:\s+הראשונים)?|חודשים?))`,
+      // ⚠️ ו**אותו לקסיקון תקופה** שהשער החוסם שלידו נושא. `TIER_TIME_CLAIM`
+      // מכיר `לאחר שנה|שנתיים|תום`, והקורא הזה נעצר על `שנה` ועל
+      // `N חודשים` לבדן — כלומר רשומה שמגבילה מדרגת כמות ל**שנתיים**
+      // (ids 42, 54), ל**חודשיים** (ids 42, 58) או ל-`5 שנים` (id 64)
+      // הדליקה את השער, לא קיבלה תקופה, והשורה כולה נעלמה מהמסך במקום
+      // להידפס עם הסיפא. הכיוון הוא הרחבת לקסיקון של **קורא**, שיכולה רק
+      // להחזיר שורה שהרשומה מוסרת — לא הסרת טריגר.
+      String.raw`(?<![\d.,])${amount}(?![\d.,])\s*${SHEKEL_UNIT}[^|]{0,20}?למשך\s+(שנה|שנתיים|חודשיים|\d+\s*(?:מחזורי\s+ה?חיוב(?:\s+הראשונים)?|חודשים?|שנים))`,
     ),
   );
   return m ? m[1].replace(/\s+/g, " ") : null;
