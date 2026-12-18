@@ -680,10 +680,16 @@ const SHEKEL_UNIT = String.raw`(?:₪|ש\s?${QUOTE_MARKS}{0,2}\s?ח)`;
  * השער נדלק על 82 (כמו קודם) ועל 3, 158, 104 — ואף שורת התקנה
  * מרונדרת אינה משתנה, כי בשלושתן הוא עדיין אינו נקרא.
  */
+/**
+ * סימן ה"אפס עלות" כפי שהקטלוג כותב אותו — **בקבוע אחד**, כמו
+ * `SHEKEL_UNIT`. היה מוגדר מקומית בתוך `buildingInstallation`, והשער
+ * השני שזקוק לו (`oneTimeFeeInProse`) לא יכול היה להגיע אליו.
+ */
+const FREE_MARK = String.raw`(?:חינם|ללא עלות|בחינם)`;
+
 function buildingInstallation(pkg: Package): number | null {
-  const free = String.raw`(?:חינם|ללא עלות|בחינם)`;
   const m = installationProse(pkg).match(
-    new RegExp(String.raw`בבני?ין\s*${free}|${free}\s*בבני?ין`),
+    new RegExp(String.raw`בבני?ין\s*${FREE_MARK}|${FREE_MARK}\s*בבני?ין`),
   );
   return m ? 0 : null;
 }
@@ -1352,6 +1358,15 @@ function extraUnitCostInProse(pkg: Package, word: string): number | null {
 
 /** התוויות שהמחלץ כותב לשתי העלויות החד-פעמיות של קו סלולר. */
 const SIM_FEE_LABEL = String.raw`עלות\s*(?:SIM|סים)|דמי\s*(?:SIM|סים)`;
+/**
+ * ה-SIM **בלי מילת העלות** — התווית כפי שהיא נכתבת לצד סימן חינם.
+ *
+ * ⚠️ נמסר ל-`oneTimeFeeInProse` כ-`freeLabels` בלבד, ולעולם לא לענף
+ * הספרה: `סים` חשוף לצד מספר אינו בהכרח סכום, וזה בדיוק הנימוק
+ * שהחלופות החשופות בקובץ הזה כבר נושאות. `(?<![א-ת])` כי `סים` הוא
+ * סיומת של מילים עבריות אחרות — אותו גידור כמו ב-`SHEKEL_UNIT`.
+ */
+const SIM_BARE_LABEL = String.raw`(?<![א-ת])(?:SIM|סים)(?![א-ת])`;
 const CONNECTION_FEE_LABEL = String.raw`(?:דמי|עלות)\s*חיבור`;
 /**
  * ⚠️ השורה השלישית באותו בלוק, שנשארה הקוראת היחידה של ה-`spec` לבדו
@@ -1392,7 +1407,30 @@ const TRANSFER_FEE_LABEL = String.raw`(?:דמי|עלות)\s*מעבר`;
  * אף שורה קיימת לא שינתה טקסט או מספר, ואין ולו רשומה אחת שבה
  * הפרוזה סותרת `spec` קיים.
  */
-function oneTimeFeeInProse(pkg: Package, labels: string): number | null {
+/*
+ * ⚠️ ואותה הצהרה **במילה**, לא בספרה — הדפוס שהקובץ מתעד שוב ושוב,
+ * והפעם בעותק של `buildingInstallation`.
+ *
+ * ההערה שם מנמקת מילה במילה: "id 82 כותבת `בבנין **חינם** שח` ושתי
+ * אחיותיה כותבות `בבנין 0שח`", ולכן השער קורא את המילה. העותק הזה דורש
+ * ספרה אחרי התווית, ושמונה רשומות סלולר כותבות את אותה עובדה במילה:
+ * `סים חינם` (id 42), `סים ללא עלות` (ids 45, 46, 110), `ללא עלות סים`
+ * (ids 90, 116, 117, 121) — ו-id 110 גם `דמי חיבור ללא עלות`, כלומר
+ * הפער חל גם על התווית המלאה ולא רק על ה-SIM החשוף.
+ *
+ * ⚠️ ענף המילה רץ **אחרי** ענף הספרה ולא לפניו: רשומה שכותבת גם מילה
+ * וגם סכום (לא קיימת היום) צריכה למסור את הסכום, לא את האפס.
+ *
+ * ⚠️ **אפס תזוזה נמדדה:** בכל שמונה הרשומות `spec.simCost` הוא `0`
+ * (וב-id 110 גם `connectionFee`), ולכן ה-`??` אינו מגיע לפרוזה בכלל
+ * והשורה מדפיסה `ללא עלות` ממילא. אפס התאמה שגויה על 109 הרשומות. שער
+ * לרענון שישמיט את השדה — כמו ש-`lineTiers` כבר משמיט אותו.
+ */
+function oneTimeFeeInProse(
+  pkg: Package,
+  labels: string,
+  freeLabels: string = labels,
+): number | null {
   const re = new RegExp(
     /*
      * ⚠️ המחבר `בסך`/`על סך`/`של`, וחלופה למספר **בלי**
@@ -1422,8 +1460,14 @@ function oneTimeFeeInProse(pkg: Package, labels: string): number | null {
     String.raw`(?:${labels})\s*:?\s*(?:בסך|על\s+סך|של)?\s*(?:${SHEKEL_UNIT}\s*(\d[\d,]*(?:\.\d+)?)|(\d[\d,]*(?:\.\d+)?)\s*${SHEKEL_UNIT})|` +
       String.raw`(?:${labels})[ \t]{0,3}:?[ \t]{0,3}(?:בסך[ \t]{0,3}|של[ \t]{0,3})?(\d[\d,]*(?:\.\d+)?)`,
   );
-  const m = re.exec(installationProse(pkg));
-  if (!m) return null;
+  const prose = installationProse(pkg);
+  const m = re.exec(prose);
+  if (!m) {
+    const freeRe = new RegExp(
+      String.raw`(?:${freeLabels})[^.|\n\d]{0,12}?${FREE_MARK}|${FREE_MARK}[ \t]{0,3}(?:${freeLabels})`,
+    );
+    return freeRe.test(prose) ? 0 : null;
+  }
   const value = Number(String(m[1] ?? m[2] ?? m[3]).replace(/,/g, ""));
   return Number.isFinite(value) && value >= 0 ? value : null;
 }
@@ -1682,7 +1726,23 @@ function includedRouterSurcharge(pkg: Package): number | null {
  * (id 57 תלויה בה). חמש מדרגות אמיתיות נשארות לא מודפסות, וזה
  * המחיר הנכון מול הדפסת מחירי מבצע כמחירון קבע.
  */
-const TIER_UNIT = String.raw`(?:מנויים|מנוי|קווים|קו)`;
+/*
+ * ⚠️ `מנווים` לצד `מנויים` — הסובלנות שההערה למטה מצהירה שהקובץ
+ * **כבר** מפעיל, ולא הפעיל.
+ *
+ * ההנמקה של `של` כשיבוש של `ש״ח` (שורה 1727) נשענת במפורש על "אותה
+ * סובלנות לשיבושי הקטלוג שהקובץ כבר מפעיל בשמה (`מנווים` לצד
+ * `מנויים`)" — ו-`TIER_UNIT` מנה ארבע צורות בלעדיה. `savings.ts:656`
+ * אכן נושא אותה בשלושת קוראי כמות-הקווים שלו, כלומר ההנמקה תיארה את
+ * הקובץ השכן והעותק הזה נשאר מאחור: הצהרה שהמנוע פוסל עליה חבילה היא
+ * הצהרה שהטבלה אינה יודעת לקרוא.
+ *
+ * ⚠️ **אפס תזוזה נמדדה:** תשע שורות המדרגות על כל 109 הרשומות זהות.
+ * המופע החי היחיד (id 53, `25 ש''ח לחודש ל-2 מנווים ומעל`) נשאר חסום
+ * ב-`TIER_TIME_CLAIM` — זו ההכרעה המתועדת של סבב 81, שהתיקון הזה אינו
+ * נוגע בה. שער לרענון הבא.
+ */
+const TIER_UNIT = String.raw`(?:מנויים|מנווים|מנוי|קווים|קו)`;
 const TIER_WORD_COUNT: Record<number, string> = {
   2: String.raw`(?:שני|שתי)`,
   3: String.raw`(?:שלושה|שלוש)`,
@@ -2660,7 +2720,7 @@ export function detailRows(pkg: Package): { label: string; value: string }[] {
      * ⚠️ `?? oneTimeFeeInProse` — שתי שורות החיוב החד-פעמי של הסלולר
      * היו האחרונות בקובץ שקראו את ה-`spec` לבדו. ראה את הקורא.
      */
-    fee("עלות SIM", s.simCost ?? oneTimeFeeInProse(pkg, SIM_FEE_LABEL));
+    fee("עלות SIM", s.simCost ?? oneTimeFeeInProse(pkg, SIM_FEE_LABEL, SIM_BARE_LABEL));
     fee("דמי חיבור", s.connectionFee ?? oneTimeFeeInProse(pkg, CONNECTION_FEE_LABEL));
     fee("דמי מעבר", s.transferFee ?? oneTimeFeeInProse(pkg, TRANSFER_FEE_LABEL));
     /*
