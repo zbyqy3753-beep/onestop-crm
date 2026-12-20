@@ -2,13 +2,9 @@
 
 import { useActionState, useEffect, useId, useRef } from "react";
 import { useFormStatus } from "react-dom";
-import {
-  PROVIDER_CONFIG,
-  PROVIDER_ORDER,
-  type LeadCategoryKey,
-} from "@/lib/domain/types";
+import { PROVIDER_CONFIG, PROVIDER_ORDER } from "@/lib/domain/types";
 import { submitLandingLead, type LandingState } from "../actions";
-import { crmCategory } from "../config";
+import { crmCategory, type LandingCategoryKey } from "../config";
 import { btnPrimary } from "./button";
 import { fieldClass, labelClass } from "./field";
 import { packageLabel, packageTitle, providerName } from "../catalog/catalog";
@@ -83,7 +79,7 @@ interface Props {
    * קטגוריה כשאין חבילה — המחשבון יודע על מה נשאל, גם בלי שנבחרה
    * חבילה מסוימת. עם `pkg` הקטגוריה נגזרת ממנו וזה נדרס.
    */
-  category?: LeadCategoryKey;
+  category?: LandingCategoryKey;
   /**
    * הקשר שייכתב כהערה הראשונה של הליד (למשל "משלם היום 220 ₪, 3
    * קווים"). כשהוא מסופק, תיבת הטקסט החופשית לא מוצגת: הנציג מקבל
@@ -271,6 +267,21 @@ export function LeadForm({
    * בתוך המזהה כדי שיישאר קריא ב-DOM בזמן דיבוג.
    */
   const uid = pkg ? `${pkg.id}-${autoId}` : autoId;
+  /*
+   * ⚠️ השדה שהשרת פסל, כדי שהסימון יגיע גם לפקד עצמו ולא רק להודעה.
+   * ראה `LandingErrorField` ב-`actions.ts` לנימוק המלא: ההודעה מוכרזת
+   * כ-`role="alert"`, אבל בלי `aria-invalid` גולש מקלדת שעושה Tab
+   * אחריה אינו יודע איזה משלושת הפקדים נדחה. אותו תיקון שכבר הוחל
+   * על שדה הסכום במחשבון, במשטח אחד בלבד מתוך ארבעה בדף.
+   *
+   * ⚠️ `undefined` ולא `false`: `aria-invalid="false"` על כל שדה בכל
+   * טעינה הוא רעש שקוראי מסך מכריזים, וזה בדיוק מה ש-`SavingsCalculator`
+   * נזהר ממנו באותו ביטוי (`|| undefined`).
+   */
+  const errorField = state.status === "error" ? state.field : undefined;
+  const errorId = `lp-err-${uid}`;
+  const invalid = (field: "name" | "phone" | "consent") =>
+    errorField === field ? ({ "aria-invalid": true, "aria-describedby": errorId } as const) : {};
 
   /*
    * ⚠️ מה שהוקלד לפני שגיאת שרת. React 19 מאפס `<form action>` בסיום
@@ -303,6 +314,7 @@ export function LeadForm({
       {state.status === "error" && (
         <p
           ref={errorRef}
+          id={errorId}
           tabIndex={-1}
           className="rounded-lg bg-lp-rise-soft p-3 text-sm text-lp-rise"
           role="alert"
@@ -319,7 +331,8 @@ export function LeadForm({
           <input
             id={`lp-name-${uid}`}
             name="name"
-            className={fieldClass}
+            className={`${fieldClass}${errorField === "name" ? " border-lp-rise" : ""}`}
+            {...invalid("name")}
             autoComplete="name"
             maxLength={80}
             defaultValue={echoed?.name}
@@ -357,7 +370,8 @@ export function LeadForm({
              * אבל הגולש רואה מספר משובש ומוחק אותו.
              */
             dir="ltr"
-            className={fieldClass}
+            className={`${fieldClass}${errorField === "phone" ? " border-lp-rise" : ""}`}
+            {...invalid("phone")}
             autoComplete="tel"
             placeholder="050-0000000"
             maxLength={20}
@@ -433,7 +447,17 @@ export function LeadForm({
         <input id={`lp-website-${uid}`} name="website" tabIndex={-1} autoComplete="off" />
       </div>
 
-      <label className="flex items-start gap-2 text-xs leading-relaxed text-lp-ink-2">
+      {/*
+        ⚠️ ההסכמה מקבלת מקביל **חזותי** ולא רק `aria-invalid`, מאותו
+        נימוק שההערה על `text-lp-rise` במחשבון מנמקת: ל-`aria-invalid`
+        בלי צבע אין שום מקביל למי שרואה, ותיבת סימון בלי מסגרת היא
+        הפקד היחיד כאן שאי אפשר לסמן ב-`border-lp-rise`.
+      */}
+      <label
+        className={`flex items-start gap-2 text-xs leading-relaxed ${
+          errorField === "consent" ? "font-medium text-lp-rise" : "text-lp-ink-2"
+        }`}
+      >
         {/*
           ⚠️ `name` — בלעדיו השדה כלל לא נשלח, והטופס הוא `noValidate`,
           כלומר ה-`required` אינו חוסם. ההסכמה נאכפת **בשרת**; קודם לכן
@@ -451,6 +475,7 @@ export function LeadForm({
           value="1"
           required
           defaultChecked={echoed?.consent}
+          {...invalid("consent")}
           className="mt-0.5 h-4 w-4 shrink-0 accent-lp-brand"
         />
         <span>

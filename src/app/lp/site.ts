@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
-import type { LeadCategoryKey } from "@/lib/domain/types";
 import type { Category } from "./catalog/types";
+import type { LandingCategoryKey } from "./config";
 
 /**
  * מפת העמודים של האתר של אלירן (`eliran.onestopil.co.il`).
@@ -26,7 +26,7 @@ export interface ServicePage {
   slug: string;
   category: Category;
   /** הקטגוריה שהטופס בעמוד שולח ל-CRM. */
-  lead: LeadCategoryKey;
+  lead: LandingCategoryKey;
   /** כותרת הלשונית ותוצאת החיפוש. */
   title: string;
   description: string;

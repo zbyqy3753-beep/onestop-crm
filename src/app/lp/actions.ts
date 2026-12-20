@@ -49,13 +49,33 @@ export interface EchoedValues {
   consent: boolean;
 }
 
+/**
+ * השדה שהאימות פסל, כשיש כזה.
+ *
+ * ⚠️ קיים כי ההודעה לבדה אינה אומרת לגולש **איפה** הבעיה.
+ * `state.message` מגיע כ-`role="alert"` ומוכרז, אבל שלושת הפקדים
+ * נשארו `border-lp-line` רגיל ובלי `aria-invalid` — כלומר מי שעשה
+ * Tab אחרי ההכרזה לא יכול היה לדעת איזה משלושתם נדחה. במחשבון
+ * זה כבר מתוקן (`SavingsCalculator.tsx`: `aria-invalid={invalidSpend
+ * || absurdHint}` ולצדו `text-lp-rise`, וההערה שם מנמקת: "קורא מסך
+ * שמע את ההודעה אבל לא ידע שהשדה עצמו שגוי") — בשדה אחד בלבד
+ * מתוך ארבעה בדף. הראיה שזו השמטה ולא הכרעה: `fieldErrorClass`
+ * מיוצא ב-`ui/field.ts` ואין לו אף קורא ב-`src/`, וההערה במחשבון
+ * מצהירה שהוא "כבר משמש ב-`fieldErrorClass` וב-`LeadForm`".
+ *
+ * ⚠️ שגיאות שאינן של שדה (כפילות, תקלת שמירה, `category`) מחזירות
+ * `undefined` במכוון: אין להן פקד לסמן, ולסמן שדה שרירותי היה גרוע
+ * מלא לסמן כלום. ראה `LeadForm` לצד הקריאה.
+ */
+export type LandingErrorField = "name" | "phone" | "consent";
+
 export type LandingState =
   | { status: "idle" }
   | { status: "sent" }
-  | { status: "error"; message: string; values?: EchoedValues };
+  | { status: "error"; message: string; values?: EchoedValues; field?: LandingErrorField };
 
-function error(message: string, values?: EchoedValues): LandingState {
-  return { status: "error", message, values };
+function error(message: string, values?: EchoedValues, field?: LandingErrorField): LandingState {
+  return { status: "error", message, values, field };
 }
 
 function echo(formData: FormData): EchoedValues {
@@ -250,14 +270,14 @@ export async function submitLandingLead(
 
   // כל שגיאה מכאן והלאה מחזירה גם את מה שהוקלד — ראה `EchoedValues`.
   const values = echo(formData);
-  const fail = (message: string) => error(message, values);
+  const fail = (message: string, field?: LandingErrorField) => error(message, values, field);
 
   const name = text(formData.get("name"));
-  if (name.length < 2) return fail("נא למלא שם מלא");
-  if (name.length > MAX_NAME) return fail("השם ארוך מדי");
+  if (name.length < 2) return fail("נא למלא שם מלא", "name");
+  if (name.length > MAX_NAME) return fail("השם ארוך מדי", "name");
 
   const phone = normalizePhone(text(formData.get("phone")));
-  if (!phone) return fail("מספר טלפון לא תקין, נדרש מספר ישראלי");
+  if (!phone) return fail("מספר טלפון לא תקין, נדרש מספר ישראלי", "phone");
 
   const category = parseCategory(text(formData.get("category")));
   if (!category) return fail("נא לבחור מה מעניין אותך");
@@ -273,7 +293,7 @@ export async function submitLandingLead(
    * כאילו יש; ההחלטה בין עמודה חדשה לשורת הערה היא של בעל המערכת.
    */
   if (!text(formData.get("consent"))) {
-    return fail("יש לאשר יצירת קשר כדי שנוכל לחזור אליכם");
+    return fail("יש לאשר יצירת קשר כדי שנוכל לחזור אליכם", "consent");
   }
 
   const currentProvider = parseProvider(text(formData.get("provider")));

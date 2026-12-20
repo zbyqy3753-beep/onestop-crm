@@ -10,9 +10,30 @@ import type { HomeSpec, Package } from "./catalog/types";
  * נפרדות בשקט ברגע שמישהו מוסיף קטגוריה לטופס.
  */
 
-/** הקטגוריות שהדף מציע — תת-קבוצה סגורה של `LEAD_CATEGORY_CONFIG`. */
+/**
+ * הקטגוריות שהדף מציע — תת-קבוצה סגורה של `LEAD_CATEGORY_CONFIG`.
+ *
+ * ⚠️ `Extract` ולא איחוד חופשי: הטיפוס נשאר קשור ל-`LeadCategoryKey`,
+ * ולכן מחיקת מפתח שם שוברת כאן בקומפילציה במקום להישאר רשימה שנפרדת
+ * בשקט — בדיוק מה שההערה בראש הקובץ מזהירה מפניו.
+ *
+ * ⚠️ והטיפוס הזה הוא שמוקלד על `crmCategory` ועל הפרופ `category` של
+ * `LeadForm`, ולא `LeadCategoryKey` הרחב. `parseCategory` ב-`actions.ts`
+ * מאמת מול **חמשת** המפתחות האלה, ואילו שני המשטחים האלה הוקלדו
+ * ב-`LeadCategoryKey` — שבעה מפתחות. כלומר קורא שהיה מעביר
+ * `category="triple"` או `"recycled"` היה מקמפל נקי, והגולש היה מקבל
+ * "נא לבחור מה מעניין אותך" מול טופס שאין בו שום פקד לבחור בו קטגוריה
+ * (השדה הוא `<input type="hidden">`) — מבוי סתום בלי דרך לתקן, מול
+ * הודעה שנכתבה לטופס אחר. רדום בקוד של היום (כל ארבעת הקוראים
+ * מעבירים מפתח מהרשימה הזו), ולכן אפס תזוזה; זה שער לקורא הבא.
+ */
+export type LandingCategoryKey = Extract<
+  LeadCategoryKey,
+  "mobile" | "internet" | "tv" | "electricity" | "general"
+>;
+
 export const LANDING_CATEGORIES: readonly {
-  key: LeadCategoryKey;
+  key: LandingCategoryKey;
   label: string;
   icon: string;
 }[] = [
@@ -34,7 +55,7 @@ export const LANDING_CATEGORIES: readonly {
  * הערך נשלח מהדפדפן ולכן אינו נאמן בפני עצמו — `actions.ts` מאמת אותו
  * מול הרשימה הסגורה שלמעלה, בדיוק כמו כל שדה אחר בטופס.
  */
-export function crmCategory(pkg: Package): LeadCategoryKey {
+export function crmCategory(pkg: Package): LandingCategoryKey {
   if (pkg.category === "electricity") return "electricity";
   if (pkg.category === "cellular") return "mobile";
 
