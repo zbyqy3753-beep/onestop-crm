@@ -57,9 +57,23 @@ function Submit({ label }: { label: string }) {
          * נקלטה. בלי מילה קריאה הוא מניח שכלום לא קרה ולוחץ שוב.
          * `lp-surface-3` עם `lp-ink-2` הוא 5.4:1 ונקרא כמושבת.
          * `hover:` נדרס במפורש — `btnPrimary` נושא אותו.
+         *
+         * ⚠️ והתיקון ההוא החליף רק את ה**רקע**. `text-lp-ink-2` נוסף
+         * על `btnPrimary`, שכבר נושא `text-lp-ink-invert` — ובטיילווינד
+         * מכריע סדר ה-CSS ולא סדר המחרוזת. ב-`globals.css`
+         * `--color-lp-ink-invert` מוצהר **אחרי** `--color-lp-ink-2`,
+         * ולכן `.text-lp-ink-invert` נפלט אחרון ומנצח: הרקע התחלף
+         * ל-#dce4ea והטקסט נשאר לבן, 1.29:1 — גרוע מ-1.85:1 שההערה
+         * מעל מתעדת כבאג שתוקן. ה-CTA של המחשבון אינו סובל מזה דווקא
+         * מפני שהוא **טרנרי שמחליף** את שני הצבעים, בלי בסיס צבוע;
+         * כאן הבסיס משותף ל-`<a>` ול-`<Link>` ולכן נדרסת התווית עצמה.
+         * ה-`replace` ולא `!` — אותו דפוס בדיוק ש-`fieldClass` משתמש
+         * בו בקובץ הזה, והמחרוזת קיימת ב-`btnPrimary` ולכן אינו שקט.
          */
-        className={`${btnPrimary} w-full py-3 ${
-          pending ? "cursor-not-allowed bg-lp-surface-3 text-lp-ink-2 hover:bg-lp-surface-3" : ""
+        className={`${
+          pending ? btnPrimary.replace("text-lp-ink-invert", "text-lp-ink-2") : btnPrimary
+        } w-full py-3 ${
+          pending ? "cursor-not-allowed bg-lp-surface-3 hover:bg-lp-surface-3" : ""
         }`}
       >
         {pending ? "שולח…" : label}

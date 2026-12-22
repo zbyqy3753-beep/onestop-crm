@@ -44,11 +44,24 @@ test("מצב השליחה נצבע בטוקנים ולא ב-`opacity-40`", () =>
     !/className=.*opacity-40/.test(leadFormSrc),
     "`opacity-40` מעמעם רקע **וטקסט** — 1.85:1 על הכיתוב `שולח…`",
   );
+  /*
+   * ⚠️ המחרוזת השתנתה בסבב 88, והטענה המקורית כאן **קיבעה באג**.
+   * `text-lp-ink-2` בתוך הענף יושב על `btnPrimary`, שכבר נושא
+   * `text-lp-ink-invert` — ובטיילווינד מכריע סדר ה-CSS ולא סדר
+   * המחרוזת. `--color-lp-ink-invert` מוצהר ב-`globals.css` **אחרי**
+   * `--color-lp-ink-2`, ולכן `.text-lp-ink-invert` נפלט אחרון ומנצח:
+   * הרקע כן התחלף (`lp-surface-3` מוצהר אחרי `lp-brand`) והטקסט נשאר
+   * לבן, 1.29:1 — גרוע מה-1.85:1 שהתיקון הזה בא לרפא. ה-CTA של
+   * המחשבון אינו סובל מזה מפני שהוא טרנרי שמחליף את שני הצבעים ואין לו
+   * בסיס צבוע. התווית נדרסת עכשיו בבסיס עצמו; ראה `round88-lead`.
+   */
   assert.ok(
-    /pending \? "cursor-not-allowed bg-lp-surface-3 text-lp-ink-2 hover:bg-lp-surface-3"/.test(
-      leadFormSrc,
-    ),
-    "אותו צמד טוקנים שה-CTA של המחשבון משתמש בו (5.4:1)",
+    /btnPrimary\.replace\("text-lp-ink-invert", "text-lp-ink-2"\)/.test(leadFormSrc),
+    "צבע הטקסט חייב להידרס בבסיס — תוספת עליו מפסידה בסדר ה-CSS",
+  );
+  assert.ok(
+    /pending \? "cursor-not-allowed bg-lp-surface-3 hover:bg-lp-surface-3"/.test(leadFormSrc),
+    "אותו רקע שה-CTA של המחשבון משתמש בו (5.4:1 מול `lp-ink-2`)",
   );
 });
 
