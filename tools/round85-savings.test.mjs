@@ -103,7 +103,16 @@ test("עליית מחיר אינה תוסף — החלופה השנייה נשא
 });
 
 test("אפס תזוזה: שערי הפסילה מחזירים אותן קבוצות", () => {
-  assert.deepEqual(ids(sv.addonFreeThenPaid), ["53", "54", "70", "83", "123"]);
+  /*
+   * ⚠️ **סבב 89: ids 104 ו-158 הצטרפו, ובמכוון.** שתיהן כותבות
+   * `עלות נתב אינטרנט 20שח (יש הטבה על הנתב למשך שנה ללא עלות)` —
+   * שם הפריט דחוף בין מילת החיוב לסכום, הצורה ש-`ADDON_PAID_THEN_FREE`
+   * דרשה צמידות במקומה בזמן ששני השערים התאומים מחזיקים לה חלון. אפס
+   * תזוזה על המסך: שתיהן נפסלות ממילא ב-`routerPricedSeparately`,
+   * והבריכה (11 סלולר / 2 בית), הבחירה בכל מסלול וכמות ו-`perLinePrice`
+   * זהים — נמדד לפני ואחרי.
+   */
+  assert.deepEqual(ids(sv.addonFreeThenPaid), ["53", "54", "70", "83", "104", "123", "158"]);
   assert.deepEqual(ids(sv.flatMonthlyFeeNotInPrice), ["53", "92", "102", "107", "108", "109"]);
   assert.deepEqual(ids(sv.priceForExistingCustomers), ["69"]);
   assert.deepEqual(ids(sv.familyPriceOnly), ["16", "36", "117"]);

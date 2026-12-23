@@ -74,7 +74,10 @@ test("אף רשומה אינה מצטרפת ל-`addonFreeThenPaid` בעקבות 
    */
   assert.deepEqual(
     PKGS.filter((p) => sv.addonFreeThenPaid(p)).map((p) => String(p.id)),
-    ["53", "54", "70", "123", "83"],
+    // ⚠️ סבב 89: ids 158 ו-104 הצטרפו בהרחבת חלון שם-הפריט
+    // ב-`ADDON_PAID_THEN_FREE`; שתיהן נפסלות ממילא ב-`routerPricedSeparately`,
+    // והבריכה והבחירות לא זזו. ההרחבה של סבב 82 עצמה עדיין אינה מוסיפה איש.
+    ["53", "54", "70", "158", "104", "123", "83"],
   );
 });
 
